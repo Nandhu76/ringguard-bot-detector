@@ -1,0 +1,30 @@
+{
+  "Model_1_LightGBM_Baseline": {
+    "PR_AUC": 0.5006,
+    "ROC_AUC": 0.8146,
+    "F1_Score": 0.5397,
+    "Precision": 1.0,
+    "Recall": 0.3696
+  },
+  "Model_2_DistilBERT_Text": {
+    "PR_AUC": 1.0,
+    "ROC_AUC": 1.0,
+    "F1_Score": 0.8017,
+    "Precision": 1.0,
+    "Recall": 0.6691
+  },
+  "Model_3_GraphSAGE_GNN": {
+    "PR_AUC": 0.9984,
+    "ROC_AUC": 0.9998,
+    "F1_Score": 0.9231,
+    "Precision": 0.8571,
+    "Recall": 1.0
+  },
+  "Model_4_Full_Hybrid_Fusion": {
+    "PR_AUC": 0.779,
+    "ROC_AUC": 0.9708,
+    "F1_Score": 0.5397,
+    "Precision": 1.0,
+    "Recall": 0.3696
+  }
+}
