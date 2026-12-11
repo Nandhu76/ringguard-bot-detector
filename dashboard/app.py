@@ -41,7 +41,7 @@ with st.sidebar:
         - ✅ **DistilBERT LLM Detector** (Text + rating mismatch)
         - ✅ **GraphSAGE GNN** (Inductive bipartite ring detector)
         - ✅ **LightGBM + SHAP Fusion** (Explainable risk scoring)
-        - ⏳ **Cloud Deployment** (Hugging Face Spaces - Final Step)
+        - ✅ **Cloud Deployment** (Streamlit Cloud — Live)
         """
     )
 
@@ -229,15 +229,21 @@ with tab2:
         )
         _is_ext_live_patch = (test_prod == _EXT_LABEL) if "_EXT_LABEL" in locals() else False
         res = dict(res)
-        _text_k = next((k for k in res if any(w in k.lower() for w in ("text", "nlp", "bert", "account")) and isinstance(res[k], (int, float))), None)
-        _graph_k = next((k for k in res if any(w in k.lower() for w in ("graph", "burst", "gnn")) and isinstance(res[k], (int, float))), None)
-        _final_k = next((k for k in res if any(w in k.lower() for w in ("final", "hybrid", "overall", "risk", "score")) and k not in (_text_k, _graph_k) and isinstance(res[k], (int, float))), None)
-        _scale = 100.0 if ((_final_k and res[_final_k] > 1.0) or (_text_k and res[_text_k] > 1.0)) else 1.0
-        if _is_ext_live_patch and _text_k and _final_k:
-            res[_final_k] = res[_text_k]
-            if _graph_k:
-                res[_graph_k] = 0.0
-            _rn = float(res[_final_k]) / _scale
+        _f_keys = ['final_risk_score', 'text_account_risk', 'coordination_risk', 'verdict']
+        _t_keys = ['text_account_risk', 'coordination_risk']
+        _g_keys = ['coordination_risk', 'top_reasons']
+        _text_k = next((k for k in _t_keys if k in res), None) or next((k for k in res if any(w in k.lower() for w in ("text", "nlp", "bert", "account")) and isinstance(res[k], (int, float))), None)
+        _final_k = next((k for k in _f_keys if k in res), None) or next((k for k in res if any(w in k.lower() for w in ("final", "hybrid", "overall", "fusion", "risk", "score")) and k != _text_k and isinstance(res[k], (int, float))), None)
+        _all_f_keys = list(dict.fromkeys([k for k in _f_keys if k in res] + ([_final_k] if _final_k else [])))
+        _all_g_keys = list(dict.fromkeys([k for k in _g_keys if k in res] + [k for k in res if any(w in k.lower() for w in ("graph", "burst", "gnn", "ring")) and isinstance(res[k], (int, float))]))
+        _scale = 100.0 if any(isinstance(res.get(k), (int, float)) and float(res[k]) > 1.0 for k in ([_text_k] if _text_k else []) + _all_f_keys) else 1.0
+        if _is_ext_live_patch and _text_k:
+            _t_val_raw = float(res[_text_k])
+            for _fk in _all_f_keys:
+                res[_fk] = _t_val_raw
+            for _gk in _all_g_keys:
+                res[_gk] = 0.0
+            _rn = _t_val_raw / _scale
             if _rn >= 0.70:
                 res["verdict"] = "CONFIRMED_FAKE_BOT"
             elif _rn >= 0.40:
@@ -246,7 +252,7 @@ with tab2:
                 res["verdict"] = "GENUINE"
             _disp_prod = custom_prod_name.strip() if ("custom_prod_name" in locals() and custom_prod_name.strip()) else "External E-Commerce Product"
             st.info(f"🌐 Analyzing External Product: **{_disp_prod}** (DistilBERT NLP + Account Signals; internal DB graph excluded)")
-        _r_val = (float(res[_final_k]) / _scale) if _final_k else 0.0
+        _r_val = (float(res[_all_f_keys[0]]) / _scale) if _all_f_keys else 0.0
         _is_ver = (test_verified is True) or (str(test_verified).strip().lower() in ("yes", "true", "1"))
         if _r_val >= 0.35 or res.get("verdict") != "GENUINE":
             for _rk, _rv in list(res.items()):
@@ -256,7 +262,8 @@ with tab2:
                     if _t_val >= 0.45:
                         _new_r.append(("distilbert_llm_text", round(0.45 * _t_val, 3), "AI-style hype phrasing or synthetic review pattern detected"))
                     if int(test_age) <= 14:
-                        _new_r.append(("new_account_age", 0.24, f"Very new reviewer account ({int(test_age)} days old)"))
+                        _day_lbl = "day" if int(test_age) == 1 else "days"
+                        _new_r.append(("new_account_age", 0.24, f"Very new reviewer account ({int(test_age)} {_day_lbl} old)"))
                     if not _is_ver:
                         _new_r.append(("unverified_purchase", 0.18, "Review posted without verified purchase badge"))
                     if int(test_rating) in (1, 5) and _t_val >= 0.40:
@@ -265,15 +272,15 @@ with tab2:
                         _new_r.append(("hybrid_risk_signal", round(0.30 * _r_val, 3), "Elevated combined text and account anomaly score"))
                     _s = _rv[0]
                     if isinstance(_s, dict):
-                        _fk = next((k for k, v in _s.items() if "organic" in str(v)), None)
-                        _dk = next((k for k, v in _s.items() if k != _fk and isinstance(v, str)), None)
-                        _vk = next((k for k, v in _s.items() if isinstance(v, (int, float))), None)
+                        _fk_s = next((k for k, v in _s.items() if "organic" in str(v)), None)
+                        _dk_s = next((k for k, v in _s.items() if k != _fk_s and isinstance(v, str)), None)
+                        _vk_s = next((k for k, v in _s.items() if isinstance(v, (int, float))), None)
                         _built = []
                         for _f, _v, _d in _new_r:
                             _it = dict(_s)
-                            if _fk: _it[_fk] = _f
-                            if _vk: _it[_vk] = _v
-                            if _dk: _it[_dk] = _d
+                            if _fk_s: _it[_fk_s] = _f
+                            if _vk_s: _it[_vk_s] = _v
+                            if _dk_s: _it[_dk_s] = _d
                             _built.append(_it)
                         res[_rk] = _built
                     elif isinstance(_s, (tuple, list)) and len(_s) == 3:
