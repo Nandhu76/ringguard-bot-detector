@@ -67,11 +67,20 @@ with st.sidebar:
         st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
 
 # --- Main Interactive Tabs ---
-tab1, tab2, tab3 = st.tabs([
+tab1, tab2, tab3, tab_gpay = st.tabs([
     "🚨 50-Bot Attack Simulator (Red-Ring GNN)",
     "🧪 Interviewer Live Test Box (Instant Score)",
     "📡 Live Review Stream Replay",
-])
+ "🎁 GPay Reward & Offer Verifier"])
+
+with tab_gpay:
+    import sys as _sys
+    from pathlib import Path as _Path
+    _root = str(_Path(__file__).resolve().parent.parent)
+    if _root not in _sys.path:
+        _sys.path.insert(0, _root)
+    from src.gpay_verifier import render_gpay_verifier_tab
+    render_gpay_verifier_tab()
 
 # ==============================================================================
 # TAB 1: 50-BOT FARM ATTACK SIMULATOR & RED-RING NETWORK GRAPH
