@@ -92,6 +92,7 @@ SERVICE_KEYWORDS = {
         "zomato", "swiggy", "dominos", "uber", "ola", "flight", "hotel", "bus", "train",
         "movie", "ticket", "bookmyshow", "makemytrip", "redbus", "electricity", "bill", "fastag",
     ],
+    "Others": [],
 }
 
 HIGH_RISK_TLDS = {
@@ -128,7 +129,7 @@ CATEGORY_GLOBAL_MULTIPLIERS = {
     "Audio & Electronics": {"USA (USD)": 1.18, "UK (GBP)": 1.28, "UAE (AED)": 1.15, "Singapore (SGD)": 1.22, "Germany / EU (EUR)": 1.25},
     "Eyewear & Fashion": {"USA (USD)": 1.65, "UK (GBP)": 1.58, "UAE (AED)": 1.38, "Singapore (SGD)": 1.45, "Germany / EU (EUR)": 1.52},
     "Smartphones & Tech": {"USA (USD)": 0.92, "UK (GBP)": 1.04, "UAE (AED)": 0.95, "Singapore (SGD)": 0.98, "Germany / EU (EUR)": 1.06},
-    "General Retail / E-Commerce": {"USA (USD)": 1.35, "UK (GBP)": 1.32, "UAE (AED)": 1.22, "Singapore (SGD)": 1.28, "Germany / EU (EUR)": 1.30},
+    "Others": {"USA (USD)": 1.30, "UK (GBP)": 1.28, "UAE (AED)": 1.20, "Singapore (SGD)": 1.25, "Germany / EU (EUR)": 1.28},
 }
 
 BRAND_CATALOG = {
@@ -171,9 +172,9 @@ BRAND_CATALOG = {
 }
 
 QUICK_DEMO_LINKS = {
-    "📶 Airtel Free WiFi (Service Perk)": (
+    "📶 Airtel Free WiFi (Free Offer)": (
         "https://www.airtel.in/broadband/xstream-fiber?utm_source=gpay_reward",
-        "GPay Reward: Free Airtel WiFi Installation + 1 Month Free Xstream Fiber Trial",
+        "Free Airtel WiFi Installation & Trial Benefit",
     ),
     "🎧 boAt Audio (Flat ₹500 Off)": (
         "https://www.boat-lifestyle.com/collections/gpay-rewards",
@@ -206,7 +207,7 @@ def _normalize_any_link_input(raw: str):
     candidate = m_url.group(0) if m_url else txt
     if " " in candidate and "." not in candidate.split()[0]:
         slug = re.sub(r"[^a-zA-Z0-9]+", "-", candidate.strip()).strip("-").lower()
-        return f"https://offer-check.local/products/{slug or 'item'}", "offer-check.local", slug
+        return f"https://others-offer.local/products/{slug or 'item'}", "others-offer.local", slug
     if not re.match(r"^https?://", candidate, re.I):
         candidate = "https://" + candidate
     parsed = urlparse(candidate)
@@ -246,75 +247,65 @@ def _detect_brand_impersonation(domain: str):
     return (best_match, round(best_score, 2)) if best_score >= 0.72 else (None, 0.0)
 
 
-def describe_why_link_arrived_and_offer(sec: dict, url: str, offer_text: str):
-    """Explain clearly (1) WHY this link arrived to the user and (2) WHAT offer is attached — never saying 'web app'."""
+def explain_what_link_is_telling_you(sec: dict, url: str, offer_text: str, is_no_amount_offer: bool):
+    """Plain, clear message telling the user directly what this link is trying to say / do."""
     parsed = urlparse(url)
     qs = parse_qs(parsed.query)
-    brand = sec.get("official_brand") or (sec["domain"] if sec["domain"] != "N/A" else "External Link")
+    brand = sec.get("official_brand") or (sec["domain"] if sec["domain"] != "N/A" else "Others")
     combined = f"{url} {offer_text}".lower()
-
-    # 1. Why this link came to you
     utm_src = " ".join(qs.get("utm_source", []) + qs.get("utm_medium", []) + qs.get("ref", [])).lower()
+
     if sec["verdict"] == "FAKE_BOT_ATTACK":
-        why_came = (
-            f"Phishing / scam lure pretending to be **{brand}** — sent to bait users with an unrealistic reward "
-            "and steal a UPI PIN or collect a fake fee."
+        message = (
+            f"This link is a **fake / phishing trap** pretending to be **{brand}**. "
+            "It wants you to believe you won a special reward so you will enter your **UPI PIN** or pay a **fake fee**. "
+            "**Do not trust or pay through this link.**"
         )
-    elif "gpay" in combined or "gpay" in utm_src:
-        why_came = (
-            f"Shared via a **Google Pay reward / scratch card** to direct you to **{brand}**'s promotional page."
-        )
-    elif "ref" in qs or "referral" in combined or "invite" in combined:
-        why_came = (
-            f"Shared as a **referral / invite reward link** from **{brand}**."
-        )
-    elif sec["is_official"]:
-        why_came = (
-            f"Direct official merchant / service link for **{brand}** (`{sec['domain']}`)."
-        )
-    else:
-        why_came = (
-            f"External / unverified promotional link pointing to **{brand}** (`{sec['domain']}`)."
-        )
-
-    # 2. What offer is attached
-    txt_clean = (offer_text or "").strip()
-    if txt_clean:
-        what_offer = txt_clean
-    else:
-        m_bxg = re.search(r"(?:buy\s*(\d+)\s*get\s*(\d+)|b(\d+)g(\d+))", combined)
-        m_flat = re.search(r"(?:₹|rs\.?)\s*(\d{2,5})\s*(?:off|cashback)?", combined)
-        m_pct = re.search(r"(\d{1,2})\s*%\s*off", combined)
-        if m_bxg:
-            bx = m_bxg.group(1) or m_bxg.group(3)
-            gy = m_bxg.group(2) or m_bxg.group(4)
-            what_offer = f"Buy {bx} Get {gy} Free Offer"
-        elif m_flat:
-            what_offer = f"₹{m_flat.group(1)} Off / Cashback Offer"
-        elif m_pct:
-            what_offer = f"{m_pct.group(1)}% Discount Offer"
-        elif any(k in combined for k in ("wifi", "wi-fi", "broadband", "fiber", "xstream")):
-            what_offer = "Free WiFi / Broadband Connection or Trial Benefit"
-        elif any(k in combined for k in ("trial", "subscription", "pass", "membership")):
-            what_offer = "Free Trial / Membership Benefit"
+    elif is_no_amount_offer:
+        if any(k in combined for k in ("wifi", "wi-fi", "broadband", "fiber", "xstream")):
+            message = (
+                f"This is a **genuine free-service link from {brand}** telling you about a **Free WiFi / Broadband perk** "
+                "(no fixed retail product price applies). Check plan lock-in or router terms on the official page before signing up."
+            )
+        elif any(k in combined for k in ("trial", "subscription", "membership", "pass")):
+            message = (
+                f"This is a **free trial / membership link from {brand}** (no product MRP applies). "
+                "It is telling you to try the service for free — watch out for **UPI AutoPay** renewal after the free period ends."
+            )
         else:
-            what_offer = f"Promotional Reward / Offer from {brand}"
+            message = (
+                f"This link from **{brand}** is for a **free / no-amount offer or perk** (not a priced retail product). "
+                "It tells you to claim or view the benefit directly on the official platform."
+            )
+    else:
+        source_hint = "Google Pay reward" if ("gpay" in combined or "gpay" in utm_src) else "merchant offer"
+        offer_hint = offer_text.strip() if (offer_text or "").strip() else "a discount / reward deal"
+        if sec["is_official"]:
+            message = (
+                f"This is a **genuine {source_hint} link from {brand}** (`{sec['domain']}`) "
+                f"telling you: **\"{offer_hint}\"**."
+            )
+        else:
+            message = (
+                f"This is an **unverified external link** (`{sec['domain']}`) "
+                f"claiming: **\"{offer_hint}\"**. Verify the brand before making any payment."
+            )
 
-    return why_came, what_offer
+    return message
 
 
-def detect_non_physical_service(sec: dict, url: str, offer_text: str):
+def is_no_amount_offer(sec: dict, url: str, offer_text: str, offer_type_pick: str = "Auto-Detect") -> bool:
+    """Return True when the offer is a free/service/non-priced offer (no product price or MRP)."""
+    if offer_type_pick == "Free / No-Amount Offer":
+        return True
     brand = sec.get("official_brand") or ""
     combined = f"{url or ''} {offer_text or ''} {brand}".lower()
     if brand in SERVICE_BRANDS:
-        for svc_cat, kws in SERVICE_KEYWORDS.items():
-            if any(kw in combined for kw in kws):
-                return True, svc_cat
-        return True, "Digital Service / Voucher Perk"
+        return True
     for svc_cat, kws in SERVICE_KEYWORDS.items():
-        if any(re.search(rf"\b{re.escape(kw)}\b", combined) for kw in kws):
-            return True, svc_cat
-    return False, None
+        if svc_cat != "Others" and any(re.search(rf"\b{re.escape(kw)}\b", combined) for kw in kws):
+            return True
+    return False
 
 
 def _extract_product_name_from_url(url: str) -> str:
@@ -350,7 +341,7 @@ def _infer_category_and_ml_price(product_name: str, brand: str = "", url: str = 
         base = 549.0 if ("serum" in s or "essence" in s) else (425.0 if any(k in s for k in ("sunscreen", "moisturizer", "cream")) else 299.0)
         mrp = round(base * 1.30, 0)
     else:
-        cat, base = "General Retail / E-Commerce", 899.0
+        cat, base = "Others", 899.0
         mrp = round(base * 1.35, 0)
     normal = round(base, 0)
     return cat, float(max(mrp, normal + 50.0)), float(normal)
@@ -358,7 +349,7 @@ def _infer_category_and_ml_price(product_name: str, brand: str = "", url: str = 
 
 @st.cache_data(ttl=600, show_spinner=False)
 def try_live_fetch_product(url: str):
-    if "offer-check.local" in url:
+    if "others-offer.local" in url:
         return None
     headers = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36"}
     parsed = urlparse(url)
@@ -431,7 +422,7 @@ def parse_offer_mechanics(url: str, offer_text: str, mrp: float, normal_price: f
         pct = min(85.0, float(m_pct.group(1)))
         return max(49.0, round(mrp * (1.0 - pct / 100.0), 0)), 1, f"{int(pct)}% Off MRP"
 
-    return max(49.0, round(normal_price * 0.80, 0)), 1, f"Standard 20% Offer ({default_offer})"
+    return max(49.0, round(normal_price * 0.80, 0)), 1, f"Others ({default_offer})"
 
 
 def analyze_link_security(raw_input: str, offer_text: str):
@@ -448,13 +439,13 @@ def analyze_link_security(raw_input: str, offer_text: str):
 
     if not host:
         risk += 0.25
-        signals.append(("partial_link_input", 0.25, "Analyzed text/slug input — no full domain hostname detected"))
+        signals.append(("others_link_format", 0.25, "Analyzed non-standard / partial link text"))
     elif is_official:
         risk -= 0.06
         signals.append(("verified_official_domain", -0.35, f"Verified official domain ({root_domain} — {official_brand})"))
     else:
         risk += 0.24
-        signals.append(("unverified_merchant_domain", 0.24, f"Domain '{root_domain}' is not in verified brand/merchant registry"))
+        signals.append(("others_merchant_domain", 0.24, f"Domain '{root_domain}' falls under Others (not in verified registry)"))
 
     if (raw_input or "").strip().lower().startswith("http://"):
         risk += 0.22
@@ -502,7 +493,7 @@ def analyze_link_security(raw_input: str, offer_text: str):
 
 def discover_brand_products(sec: dict, offer_text: str):
     url = sec["parsed_url"]
-    brand = sec["official_brand"] or (sec["domain"].split(".")[0].capitalize() if sec["domain"] != "N/A" else "External Merchant")
+    brand = sec["official_brand"] or (sec["domain"].split(".")[0].capitalize() if sec["domain"] not in ("N/A", "others-offer.local") else "Others")
     slug_name = _extract_product_name_from_url(url)
     live_data = try_live_fetch_product(url) if sec["domain"] != "N/A" else None
 
@@ -540,7 +531,7 @@ def discover_brand_products(sec: dict, offer_text: str):
         fname = slug_name or f"{brand} Listed Item"
         cat, pred_mrp, pred_norm = _infer_category_and_ml_price(fname, brand, url)
         catalog_items = [{"name": fname, "category": cat, "mrp": pred_mrp, "normal": pred_norm,
-                          "default_offer": "Flat 20% Off", "global": None, "source": "🟣 Predicted Price (Category Model)"}]
+                          "default_offer": "Flat 20% Off", "global": None, "source": "🟣 Predicted Price (Others Fallback)"}]
 
     enriched = []
     for item in catalog_items:
@@ -570,7 +561,7 @@ def build_global_price_table(india_mrp_unit, india_normal_unit, india_offer_unit
          "Price in INR (₹)": round(india_mrp_unit, 0),
          "vs. India GPay Offer": f"+{((india_mrp_unit - india_offer_unit) / max(1, india_offer_unit)) * 100:.1f}% higher"},
     ]
-    multipliers = CATEGORY_GLOBAL_MULTIPLIERS.get(category, CATEGORY_GLOBAL_MULTIPLIERS["General Retail / E-Commerce"])
+    multipliers = CATEGORY_GLOBAL_MULTIPLIERS.get(category, CATEGORY_GLOBAL_MULTIPLIERS["Others"])
     for country, (symbol, fx_rate) in FX_TO_INR.items():
         if country.startswith("India"):
             continue
@@ -578,7 +569,7 @@ def build_global_price_table(india_mrp_unit, india_normal_unit, india_offer_unit
             local_val = float(preset_local_prices[country])
             inr_val = local_val * fx_rate
         else:
-            inr_val = india_normal_unit * multipliers.get(country, 1.35)
+            inr_val = india_normal_unit * multipliers.get(country, 1.30)
             local_val = inr_val / fx_rate
         diff_pct = ((inr_val - india_offer_unit) / max(1.0, india_offer_unit)) * 100.0
         cmp_str = f"+{diff_pct:.1f}% costlier than India Offer" if diff_pct >= 0 else f"{abs(diff_pct):.1f}% cheaper abroad"
@@ -632,45 +623,17 @@ def _render_phishing_bot_network(domain: str, risk_pct: float):
     b3.metric("Attack Type", "UPI / Offer Phishing", delta="Blocked", delta_color="inverse")
 
 
-def _render_service_perk_audit(sec: dict, svc_category: str, offer_text: str):
-    brand = sec["official_brand"] or sec["domain"]
-    st.markdown(f"#### 🎫 Free Service / Benefit Audit — *{brand}*")
-    st.info(
-        f"ℹ️ **Category: `{svc_category}` (Non-Physical Benefit).** "
-        "Retail Product MRP and India vs. Global Product Price Comparison are **not applicable** for service/WiFi/OTT/voucher rewards."
-    )
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Benefit Type", svc_category)
-    c2.metric("Product Price / MRP", "N/A (Service Perk)")
-    c3.metric("Global Retail Price", "N/A (India Benefit)")
-
-    st.markdown("#### 🔍 Hidden Conditions & Terms Checklist")
-    if "WiFi" in svc_category or "Telecom" in svc_category:
-        st.markdown(
-            "- **Plan / Lock-In Check:** Free installation/WiFi offers often require a minimum plan duration or refundable router deposit.\n"
-            "- **Zero Upfront UPI PIN:** Legitimate Airtel/Jio/Vi offers never ask for your UPI PIN to activate a reward."
-        )
-    elif "OTT" in svc_category or "Subscription" in svc_category:
-        st.markdown(
-            "- **AutoPay Mandate Watch:** Free trial offers can create a recurring UPI AutoPay mandate — cancel before renewal if unneeded."
-        )
-    else:
-        st.markdown(
-            "- **Terms & Cart Rules:** Verify minimum order value, excluded items, and cashback credit timeline before redeeming."
-        )
-
-
 def render_gpay_verifier_tab():
     st.subheader("🎁 GPay Reward & Link Verifier")
     st.caption(
-        "Paste any reward or offer link — RingGuard AI identifies why the link came to you, what offer is attached, "
-        "whether it is genuine or a bot/phishing attack, and audits price deductions & global prices for retail products."
+        "Paste any reward or offer link — RingGuard AI tells you what the link is saying to you, "
+        "hides all product pricing for free/no-amount offers, and audits prices & global rates only for priced product offers."
     )
 
     if "gpay_v2_url" not in st.session_state:
-        st.session_state["gpay_v2_url"] = "https://discoverpilgrim.com/products/redensyl-hair-growth-serum?utm_source=gpay_reward"
+        st.session_state["gpay_v2_url"] = "https://www.airtel.in/broadband/xstream-fiber?utm_source=gpay_reward"
     if "gpay_v2_offer" not in st.session_state:
-        st.session_state["gpay_v2_offer"] = "Buy 1 Get 2 Free on Pilgrim Hair Care"
+        st.session_state["gpay_v2_offer"] = "Free Airtel WiFi Installation & Trial Benefit"
 
     st.markdown("**Quick 1-Click Test Links:**")
     btn_cols = st.columns(3)
@@ -678,20 +641,40 @@ def render_gpay_verifier_tab():
         if btn_cols[idx % 3].button(label, key=f"gpay_v2_demo_{idx}", use_container_width=True):
             st.session_state["gpay_v2_url"] = demo_url
             st.session_state["gpay_v2_offer"] = demo_txt
-            st.session_state["gpay_v2_scan"] = {"url": demo_url, "offer": demo_txt}
+            st.session_state["gpay_v2_offer_type"] = "Auto-Detect"
+            st.session_state["gpay_v2_scan"] = {"url": demo_url, "offer": demo_txt, "offer_type": "Auto-Detect"}
 
     url_in = st.text_input("🔗 Paste Reward / Offer Link", key="gpay_v2_url")
-    offer_in = st.text_input("🏷️ Offer Details (Optional — e.g., Buy 1 Get 2, Free WiFi, Flat ₹500 Off)", key="gpay_v2_offer")
 
-    if st.button("🔍 Verify Link & Offer", type="primary", key="gpay_v2_run_btn"):
-        st.session_state["gpay_v2_scan"] = {"url": url_in, "offer": offer_in}
+    col_o1, col_o2 = st.columns([2, 1])
+    offer_in = col_o1.text_input("🏷️ Offer Details (Optional)", key="gpay_v2_offer")
+    offer_type_pick = col_o2.selectbox(
+        "Offer Type",
+        ["Auto-Detect", "Free / No-Amount Offer", "Buy 1 Get 2 Free", "Buy 1 Get 1 Free", "Flat Discount / Cashback", "Others"],
+        key="gpay_v2_offer_type",
+    )
+
+    effective_offer_text = offer_in.strip()
+    if offer_type_pick not in ("Auto-Detect", "Others", "Free / No-Amount Offer"):
+        if not effective_offer_text:
+            effective_offer_text = offer_type_pick
+        elif offer_type_pick.lower() not in effective_offer_text.lower():
+            effective_offer_text = f"{effective_offer_text} ({offer_type_pick})"
+
+    if st.button("🔍 Verify Link", type="primary", key="gpay_v2_run_btn"):
+        st.session_state["gpay_v2_scan"] = {
+            "url": url_in,
+            "offer": effective_offer_text,
+            "offer_type": offer_type_pick,
+        }
 
     scan = st.session_state.get("gpay_v2_scan")
     if not scan or not scan.get("url", "").strip():
         return
 
     sec = analyze_link_security(scan["url"], scan["offer"])
-    why_came, what_offer = describe_why_link_arrived_and_offer(sec, sec["parsed_url"], scan["offer"])
+    no_amount = is_no_amount_offer(sec, sec["parsed_url"], scan["offer"], scan.get("offer_type", "Auto-Detect"))
+    telling_msg = explain_what_link_is_telling_you(sec, sec["parsed_url"], scan["offer"], no_amount)
 
     st.markdown("---")
     verdict = sec["verdict"]
@@ -703,9 +686,14 @@ def render_gpay_verifier_tab():
     else:
         st.success(f"✅ VERDICT: GENUINE OFFICIAL LINK ({sec['official_brand']} — `{sec['domain']}`) | Fraud Risk: {sec['risk_pct']}%")
 
-    # Clear summary: Why this link arrived + What offer is attached
-    st.markdown(f"- **Why This Link Came to You:** {why_came}")
-    st.markdown(f"- **Offer Attached:** **{what_offer}**")
+    # Clear plain-language message: What this link is telling you
+    st.markdown("#### 💬 What This Link Is Telling You")
+    if verdict == "FAKE_BOT_ATTACK":
+        st.error(telling_msg)
+    elif no_amount:
+        st.info(telling_msg)
+    else:
+        st.success(telling_msg)
 
     st.markdown("#### 🧠 Explainable Link & Scam Signals (SHAP-Style Attribution)")
     for feat, impact, desc in sec["signals"]:
@@ -717,37 +705,69 @@ def render_gpay_verifier_tab():
         else:
             st.success(f"**`{feat}`** (Impact: `{sign}{impact:.2f}`): {desc}")
 
+    # Branch 1: Fake link -> Bot Attack Graph only (no prices)
     if verdict == "FAKE_BOT_ATTACK":
         _render_phishing_bot_network(sec["domain"], sec["risk_pct"])
         return
 
-    is_service, svc_cat = detect_non_physical_service(sec, sec["parsed_url"], scan["offer"])
-    if is_service:
-        _render_service_perk_audit(sec, svc_cat, scan["offer"])
+    # Branch 2: Free / No-Amount Offer -> Price & Global Comparison sections completely hidden (disappear)
+    if no_amount:
         return
 
+    # Branch 3: Priced Retail Offer -> Show Product Table, MRP Deduction & Global Price Comparison
     with st.spinner("Analyzing offer & predicting India vs. Global prices..."):
         brand_name, products, default_idx = discover_brand_products(sec, scan["offer"])
 
     st.markdown(f"#### 🛍️ Brand Products & Predicted Prices — *{brand_name}*")
     cat_df = pd.DataFrame([
         {
-            "Product Name": p["name"], "Predicted MRP (₹)": f"₹{p['mrp']:,.0f}",
-            "Normal Price (₹)": f"₹{p['normal']:,.0f}", "Offer Applied": p["offer_rule"],
-            "Effective Price / Unit (₹)": f"₹{p['effective_unit_price']:,.0f}",
+            "Product Name": p["name"], "Category": p["category"],
+            "Predicted MRP (₹)": f"₹{p['mrp']:,.0f}", "Normal Price (₹)": f"₹{p['normal']:,.0f}",
+            "Offer Applied": p["offer_rule"], "Effective Price / Unit (₹)": f"₹{p['effective_unit_price']:,.0f}",
             "MRP Deduction": f"-{p['advertised_disc_pct']}%", "Source": p["source"],
         }
         for p in products
     ])
     st.dataframe(cat_df, hide_index=True, use_container_width=True)
 
+    product_names = [p["name"] for p in products] + ["Others"]
     selected_name = st.selectbox(
-        f"📌 Select Product from {brand_name} for MRP & Global Price Audit:",
-        [p["name"] for p in products], index=default_idx, key="gpay_v2_prod_pick",
+        f"📌 Select Product from {brand_name} (or Others) for MRP & Global Price Audit:",
+        product_names, index=default_idx, key="gpay_v2_prod_pick",
     )
-    sel = next(p for p in products if p["name"] == selected_name)
 
-    st.markdown(f"#### 💰 Offer Deduction & Inflated MRP Audit — *{sel['name']}*")
+    if selected_name == "Others":
+        custom_item_name = st.text_input(
+            "Enter Custom Product / Item Name (for Others)",
+            value="", placeholder="e.g., Custom Offer Item", key="gpay_v2_custom_others",
+        ).strip() or "Others Item"
+        cat_choice = st.selectbox(
+            "Select Product Category",
+            ["Beauty & Skincare", "Audio & Electronics", "Eyewear & Fashion", "Smartphones & Tech", "Others"],
+            index=4, key="gpay_v2_cat_others",
+        )
+        _, pred_mrp, pred_norm = _infer_category_and_ml_price(custom_item_name, brand_name, sec["parsed_url"])
+        paid, units, offer_rule = parse_offer_mechanics(sec["parsed_url"], scan["offer"], pred_mrp, pred_norm, "Flat 20% Off")
+        eff_unit = round(paid / units, 2)
+        total_mrp = pred_mrp * units
+        deducted_mrp = max(0.0, total_mrp - paid)
+        adv_disc = max(0.0, (deducted_mrp / max(1.0, total_mrp)) * 100.0)
+        real_save_inr = (pred_norm * units) - paid
+        real_save_pct = (real_save_inr / max(1.0, pred_norm * units)) * 100.0
+        mrp_infl = max(0.0, ((pred_mrp - pred_norm) / max(1.0, pred_norm)) * 100.0)
+        sel = {
+            "name": custom_item_name, "category": cat_choice, "mrp": pred_mrp, "normal": pred_norm,
+            "offer_rule": offer_rule, "units": units, "offer_total_paid": paid,
+            "effective_unit_price": eff_unit, "total_mrp_bundle": total_mrp,
+            "deducted_from_mrp": deducted_mrp, "advertised_disc_pct": round(adv_disc, 1),
+            "real_savings_inr": round(real_save_inr, 2), "real_savings_pct": round(real_save_pct, 1),
+            "mrp_inflation_pct": round(mrp_infl, 1), "global": None,
+            "source": "🟣 Predicted Price (Others Category)",
+        }
+    else:
+        sel = next(p for p in products if p["name"] == selected_name)
+
+    st.markdown(f"#### 💰 Offer Deduction & Inflated MRP Audit — *{sel['name']}* (`{sel['category']}`)")
     st.caption(f"Source: {sel['source']} | Offer: **{sel['offer_rule']}**")
 
     m1, m2, m3, m4 = st.columns(4)
