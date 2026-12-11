@@ -234,8 +234,8 @@ with tab2:
         _g_keys = ['coordination_risk', 'top_reasons']
         _text_k = next((k for k in _t_keys if k in res), None) or next((k for k in res if any(w in k.lower() for w in ("text", "nlp", "bert", "account")) and isinstance(res[k], (int, float))), None)
         _final_k = next((k for k in _f_keys if k in res), None) or next((k for k in res if any(w in k.lower() for w in ("final", "hybrid", "overall", "fusion", "risk", "score")) and k != _text_k and isinstance(res[k], (int, float))), None)
-        _all_f_keys = list(dict.fromkeys([k for k in _f_keys if k in res] + ([_final_k] if _final_k else [])))
-        _all_g_keys = list(dict.fromkeys([k for k in _g_keys if k in res] + [k for k in res if any(w in k.lower() for w in ("graph", "burst", "gnn", "ring")) and isinstance(res[k], (int, float))]))
+        _all_f_keys = list(dict.fromkeys([k for k in _f_keys if k in res and isinstance(res[k], (int, float)) and not isinstance(res[k], bool) and k not in ("top_reasons",)] + ([_final_k] if _final_k else [])))
+        _all_g_keys = list(dict.fromkeys([k for k in _g_keys if k in res and isinstance(res[k], (int, float)) and not isinstance(res[k], bool) and k not in _all_f_keys and k not in ("top_reasons", _text_k)] + [k for k in res if any(w in k.lower() for w in ("graph", "burst", "gnn", "ring")) and isinstance(res[k], (int, float))]))
         _scale = 100.0 if any(isinstance(res.get(k), (int, float)) and float(res[k]) > 1.0 for k in ([_text_k] if _text_k else []) + _all_f_keys) else 1.0
         if _is_ext_live_patch and _text_k:
             _t_val_raw = float(res[_text_k])
