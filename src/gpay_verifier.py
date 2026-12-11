@@ -25,6 +25,7 @@ FX_TO_INR = {
 }
 
 OFFICIAL_DOMAINS = {
+    # E-Commerce & Physical Brands
     "amazon.in": "Amazon India",
     "amazon.com": "Amazon Global",
     "flipkart.com": "Flipkart",
@@ -41,15 +42,58 @@ OFFICIAL_DOMAINS = {
     "tatacliq.com": "Tata CLiQ",
     "croma.com": "Croma",
     "meesho.com": "Meesho",
-    "pay.google.com": "Google Pay Official",
     "apple.com": "Apple",
     "samsung.com": "Samsung",
     "oneplus.in": "OnePlus India",
     "beminimalist.co": "Minimalist",
     "minimalist.co": "Minimalist",
     "dotandkey.com": "Dot & Key",
-    "plumgoodness.com": "Plum Goodness",
-    "buywow.in": "WOW Skin Science",
+    # Telecom, WiFi, OTT, Food, Travel & Digital Services (No Physical Product MRP)
+    "airtel.in": "Airtel",
+    "jio.com": "Jio",
+    "myvi.in": "Vi (Vodafone Idea)",
+    "actcorp.in": "ACT Fibernet",
+    "bsnl.co.in": "BSNL",
+    "pay.google.com": "Google Pay Official",
+    "hotstar.com": "Disney+ Hotstar",
+    "jiocinema.com": "JioCinema",
+    "sonyliv.com": "SonyLIV",
+    "zee5.com": "ZEE5",
+    "spotify.com": "Spotify",
+    "youtube.com": "YouTube",
+    "audible.in": "Audible",
+    "zomato.com": "Zomato",
+    "swiggy.com": "Swiggy",
+    "dominos.co.in": "Domino's India",
+    "uber.com": "Uber",
+    "olacabs.com": "Ola",
+    "makemytrip.com": "MakeMyTrip",
+    "goibibo.com": "Goibibo",
+    "redbus.in": "redBus",
+    "bookmyshow.com": "BookMyShow",
+    "cult.fit": "Cult.fit",
+}
+
+SERVICE_BRANDS = {
+    "Airtel", "Jio", "Vi (Vodafone Idea)", "ACT Fibernet", "BSNL", "Google Pay Official",
+    "Disney+ Hotstar", "JioCinema", "SonyLIV", "ZEE5", "Spotify", "YouTube", "Audible",
+    "Zomato", "Swiggy", "Domino's India", "Uber", "Ola", "MakeMyTrip", "Goibibo",
+    "redBus", "BookMyShow", "Cult.fit",
+}
+
+SERVICE_KEYWORDS = {
+    "Telecom / WiFi & Broadband": [
+        "wifi", "wi-fi", "broadband", "fiber", "fibernet", "xstream", "airtel", "jio",
+        "recharge", "prepaid", "postpaid", "data", "5g", "sim", "dth", "router", "installation",
+    ],
+    "OTT / Digital Subscription": [
+        "hotstar", "spotify", "netflix", "prime", "youtube", "sonyliv", "zee5", "audible",
+        "subscription", "membership", "free trial", "trial", "pro plan", "premium", "pass",
+    ],
+    "Food / Travel / Utility Perk": [
+        "zomato", "swiggy", "dominos", "uber", "ola", "flight", "hotel", "bus", "train",
+        "movie", "ticket", "bookmyshow", "makemytrip", "redbus", "electricity", "bill", "fastag",
+    ],
 }
 
 HIGH_RISK_TLDS = {
@@ -64,21 +108,21 @@ SHORTENER_DOMAINS = {
 PHISHING_URL_KEYWORDS = [
     "gpay-reward", "gpay-cashback", "claim-now", "claim-prize", "free-gift",
     "upi-pin", "verify-kyc", "scratch-win", "flash-reward", "pay-delivery",
-    "lucky-draw", "winner-claim", "offer-claim", "cashback-claim",
+    "lucky-draw", "winner-claim", "offer-claim", "cashback-claim", "free-wifi-claim",
 ]
 
 SCAM_TEXT_PATTERNS = [
     (r"upi\s*pin|enter\s*pin|bank\s*otp", 0.36, "upi_credential_trap",
-     "Requests UPI PIN or OTP (GPay cashback NEVER requires a UPI PIN)"),
-    (r"(delivery|shipping|processing|handling)\s*(fee|charge)|pay\s*[₹rs.\s]*\d+\s*(only|shipping|delivery)",
+     "Requests UPI PIN or OTP (receiving GPay rewards NEVER requires a UPI PIN)"),
+    (r"(delivery|shipping|processing|handling|activation)\s*(fee|charge)|pay\s*[₹rs.\s]*\d+\s*(only|shipping|delivery)",
      0.28, "advance_fee_trap",
-     "Asks for upfront delivery/processing fee to unlock a free GPay reward"),
+     "Asks for an upfront fee to unlock a 'free' GPay reward"),
     (r"(expires?\s*in\s*\d+\s*(min|sec)|claim\s*immediately|only\s*\d+\s*left|hurry\s*up)",
      0.18, "artificial_urgency",
      "Uses high-pressure countdown/scarcity tactics common in phishing bots"),
     (r"(won|congratulations|selected\s*winner|lucky\s*gpay\s*user)",
      0.16, "lottery_lure_language",
-     "Uses classic prize/lottery lure wording instead of standard coupon terms"),
+     "Uses classic prize/lottery lure wording instead of standard reward terms"),
 ]
 
 CATEGORY_GLOBAL_MULTIPLIERS = {
@@ -86,6 +130,7 @@ CATEGORY_GLOBAL_MULTIPLIERS = {
     "Audio & Electronics": {"USA (USD)": 1.18, "UK (GBP)": 1.28, "UAE (AED)": 1.15, "Singapore (SGD)": 1.22, "Germany / EU (EUR)": 1.25},
     "Eyewear & Fashion": {"USA (USD)": 1.65, "UK (GBP)": 1.58, "UAE (AED)": 1.38, "Singapore (SGD)": 1.45, "Germany / EU (EUR)": 1.52},
     "Smartphones & Tech": {"USA (USD)": 0.92, "UK (GBP)": 1.04, "UAE (AED)": 0.95, "Singapore (SGD)": 0.98, "Germany / EU (EUR)": 1.06},
+    "General Retail / E-Commerce": {"USA (USD)": 1.35, "UK (GBP)": 1.32, "UAE (AED)": 1.22, "Singapore (SGD)": 1.28, "Germany / EU (EUR)": 1.30},
 }
 
 BRAND_CATALOG = {
@@ -94,24 +139,18 @@ BRAND_CATALOG = {
          "global": {"USA (USD)": 14.99, "UK (GBP)": 11.50, "UAE (AED)": 49.0, "Singapore (SGD)": 18.50, "Germany / EU (EUR)": 12.90}},
         {"name": "Pilgrim 24K Gold Facial Mask (50g)", "category": "Beauty & Skincare", "mrp": 545.0, "normal": 425.0, "default_offer": "Buy 1 Get 1 Free",
          "global": {"USA (USD)": 10.99, "UK (GBP)": 8.99, "UAE (AED)": 35.0, "Singapore (SGD)": 13.50, "Germany / EU (EUR)": 9.90}},
-        {"name": "Pilgrim Squalane Glow Moisturizer (50g)", "category": "Beauty & Skincare", "mrp": 550.0, "normal": 440.0, "default_offer": "Buy 1 Get 2 Free",
-         "global": {"USA (USD)": 11.50, "UK (GBP)": 9.20, "UAE (AED)": 36.0, "Singapore (SGD)": 14.00, "Germany / EU (EUR)": 10.20}},
     ],
     "boAt": [
         {"name": "boAt Airdopes 141 ANC Wireless Earbuds", "category": "Audio & Electronics", "mrp": 4490.0, "normal": 1499.0, "default_offer": "Flat ₹500 Off",
          "global": {"USA (USD)": 24.99, "UK (GBP)": 21.99, "UAE (AED)": 79.0, "Singapore (SGD)": 32.0, "Germany / EU (EUR)": 24.50}},
         {"name": "boAt Rockerz 450 Pro Wireless Headphones", "category": "Audio & Electronics", "mrp": 3990.0, "normal": 1799.0, "default_offer": "Flat ₹400 Off",
          "global": {"USA (USD)": 29.99, "UK (GBP)": 24.99, "UAE (AED)": 95.0, "Singapore (SGD)": 38.0, "Germany / EU (EUR)": 27.90}},
-        {"name": "boAt Nirvana Ion TWS Earbuds (120H)", "category": "Audio & Electronics", "mrp": 7990.0, "normal": 1999.0, "default_offer": "Flat ₹500 Off",
-         "global": {"USA (USD)": 34.99, "UK (GBP)": 29.50, "UAE (AED)": 115.0, "Singapore (SGD)": 44.0, "Germany / EU (EUR)": 32.00}},
     ],
     "Purplle / Alps Goodness": [
         {"name": "Alps Goodness Rosemary Water Spray (100ml)", "category": "Beauty & Skincare", "mrp": 250.0, "normal": 215.0, "default_offer": "Buy 1 Get 1 Free",
          "global": {"USA (USD)": 5.99, "UK (GBP)": 4.50, "UAE (AED)": 18.0, "Singapore (SGD)": 7.50, "Germany / EU (EUR)": 5.20}},
         {"name": "Alps Goodness Fenugreek & Redensyl Hair Serum (30ml)", "category": "Beauty & Skincare", "mrp": 499.0, "normal": 399.0, "default_offer": "Buy 1 Get 2 Free",
          "global": {"USA (USD)": 9.99, "UK (GBP)": 7.90, "UAE (AED)": 32.0, "Singapore (SGD)": 12.50, "Germany / EU (EUR)": 8.90}},
-        {"name": "Alps Goodness Pure Rosemary Essential Oil (10ml)", "category": "Beauty & Skincare", "mrp": 235.0, "normal": 185.0, "default_offer": "25% Off",
-         "global": {"USA (USD)": 5.49, "UK (GBP)": 4.20, "UAE (AED)": 16.0, "Singapore (SGD)": 6.90, "Germany / EU (EUR)": 4.80}},
     ],
     "Lenskart": [
         {"name": "Lenskart Vincent Chase Full Rim Eyeglasses", "category": "Eyewear & Fashion", "mrp": 3500.0, "normal": 2000.0, "default_offer": "Buy 1 Get 1 Free",
@@ -119,64 +158,44 @@ BRAND_CATALOG = {
         {"name": "Lenskart BLU Zero Power Computer Glasses", "category": "Eyewear & Fashion", "mrp": 1999.0, "normal": 999.0, "default_offer": "Flat ₹300 Off",
          "global": {"USA (USD)": 25.0, "UK (GBP)": 19.99, "UAE (AED)": 79.0, "Singapore (SGD)": 34.0, "Germany / EU (EUR)": 23.0}},
     ],
-    "Mamaearth": [
-        {"name": "Mamaearth Onion Hair Fall Control Shampoo (400ml)", "category": "Beauty & Skincare", "mrp": 559.0, "normal": 475.0, "default_offer": "Buy 1 Get 1 Free",
-         "global": {"USA (USD)": 11.99, "UK (GBP)": 9.50, "UAE (AED)": 38.0, "Singapore (SGD)": 14.50, "Germany / EU (EUR)": 10.50}},
-        {"name": "Mamaearth Ubtan Face Wash (150ml)", "category": "Beauty & Skincare", "mrp": 399.0, "normal": 339.0, "default_offer": "Buy 1 Get 1 Free",
-         "global": {"USA (USD)": 8.99, "UK (GBP)": 6.99, "UAE (AED)": 28.0, "Singapore (SGD)": 10.90, "Germany / EU (EUR)": 7.80}},
-    ],
-    "Minimalist": [
-        {"name": "Minimalist 10% Niacinamide Face Serum (30ml)", "category": "Beauty & Skincare", "mrp": 599.0, "normal": 569.0, "default_offer": "Flat ₹150 Off",
-         "global": {"USA (USD)": 11.99, "UK (GBP)": 9.99, "UAE (AED)": 39.0, "Singapore (SGD)": 15.50, "Germany / EU (EUR)": 10.99}},
-        {"name": "Minimalist SPF 50 Invisible Sunscreen (50g)", "category": "Beauty & Skincare", "mrp": 399.0, "normal": 379.0, "default_offer": "Flat ₹100 Off",
-         "global": {"USA (USD)": 9.50, "UK (GBP)": 7.80, "UAE (AED)": 31.0, "Singapore (SGD)": 12.00, "Germany / EU (EUR)": 8.50}},
-    ],
     "Amazon India": [
-        {"name": "Alps Goodness Rosemary Water Spray (100ml)", "category": "Beauty & Skincare", "mrp": 250.0, "normal": 215.0, "default_offer": "₹50 Cashback",
-         "global": {"USA (USD)": 5.99, "UK (GBP)": 4.50, "UAE (AED)": 18.0, "Singapore (SGD)": 7.50, "Germany / EU (EUR)": 5.20}},
         {"name": "Sony WH-CH520 Wireless Headphones", "category": "Audio & Electronics", "mrp": 5990.0, "normal": 4490.0, "default_offer": "Flat ₹500 Off",
          "global": {"USA (USD)": 59.99, "UK (GBP)": 49.00, "UAE (AED)": 199.0, "Singapore (SGD)": 79.0, "Germany / EU (EUR)": 54.99}},
-        {"name": "COSRX Snail 96 Mucin Power Essence (100ml)", "category": "Beauty & Skincare", "mrp": 1450.0, "normal": 1150.0, "default_offer": "Flat ₹200 Off",
-         "global": {"USA (USD)": 25.00, "UK (GBP)": 21.00, "UAE (AED)": 75.0, "Singapore (SGD)": 28.0, "Germany / EU (EUR)": 22.90}},
+        {"name": "Alps Goodness Rosemary Water Spray (100ml)", "category": "Beauty & Skincare", "mrp": 250.0, "normal": 215.0, "default_offer": "₹50 Cashback",
+         "global": {"USA (USD)": 5.99, "UK (GBP)": 4.50, "UAE (AED)": 18.0, "Singapore (SGD)": 7.50, "Germany / EU (EUR)": 5.20}},
     ],
     "Flipkart": [
         {"name": "CMF by Nothing Buds Pro 2 ANC Earbuds", "category": "Audio & Electronics", "mrp": 5999.0, "normal": 4299.0, "default_offer": "Flat ₹500 Off",
          "global": {"USA (USD)": 59.00, "UK (GBP)": 59.00, "UAE (AED)": 219.0, "Singapore (SGD)": 85.0, "Germany / EU (EUR)": 59.00}},
-        {"name": "Alps Goodness Rosemary Water Spray (100ml)", "category": "Beauty & Skincare", "mrp": 250.0, "normal": 210.0, "default_offer": "₹50 Cashback",
-         "global": {"USA (USD)": 5.99, "UK (GBP)": 4.50, "UAE (AED)": 18.0, "Singapore (SGD)": 7.50, "Germany / EU (EUR)": 5.20}},
-    ],
-    "Nykaa": [
-        {"name": "COSRX Snail 96 Mucin Power Essence (100ml)", "category": "Beauty & Skincare", "mrp": 1450.0, "normal": 1160.0, "default_offer": "Flat ₹200 Off",
-         "global": {"USA (USD)": 25.00, "UK (GBP)": 21.00, "UAE (AED)": 75.0, "Singapore (SGD)": 28.0, "Germany / EU (EUR)": 22.90}},
-        {"name": "Cetaphil Gentle Skin Cleanser (250ml)", "category": "Beauty & Skincare", "mrp": 699.0, "normal": 629.0, "default_offer": "Flat ₹120 Off",
-         "global": {"USA (USD)": 11.99, "UK (GBP)": 10.50, "UAE (AED)": 42.0, "Singapore (SGD)": 16.50, "Germany / EU (EUR)": 11.90}},
+        {"name": "Noise ColorFit Pulse 3 Smartwatch", "category": "Audio & Electronics", "mrp": 5999.0, "normal": 1399.0, "default_offer": "Flat ₹300 Off",
+         "global": {"USA (USD)": 24.99, "UK (GBP)": 21.00, "UAE (AED)": 79.0, "Singapore (SGD)": 31.0, "Germany / EU (EUR)": 23.00}},
     ],
 }
 
 QUICK_DEMO_LINKS = {
-    "Pilgrim (Buy 1 Get 2)": (
-        "https://discoverpilgrim.com/products/redensyl-hair-growth-serum?utm_source=gpay_reward",
-        "GPay Scratch Card: Buy 1 Get 2 Free on Pilgrim Hair Care! Code: GPAYB1G2",
+    "📶 Airtel Free WiFi (Service Perk)": (
+        "https://www.airtel.in/broadband/xstream-fiber?utm_source=gpay_reward",
+        "GPay Reward: Free Airtel WiFi Installation + 1 Month Free Xstream Fiber Trial",
     ),
-    "boAt (Flat ₹500 Off)": (
+    "🎧 boAt Audio (Flat ₹500 Off)": (
         "https://www.boat-lifestyle.com/collections/gpay-rewards",
         "Google Pay Reward: Flat ₹500 Off on boAt Audio Products",
     ),
-    "Purplle / Alps Goodness": (
-        "https://www.purplle.com/product/alps-goodness-rosemary-water?utm_medium=gpay",
-        "GPay Reward: Buy 1 Get 1 Free + ₹50 Cashback on Alps Goodness",
-    ),
-    "Lenskart (Buy 1 Get 1)": (
+    "👓 Lenskart (Buy 1 Get 1)": (
         "https://www.lenskart.com/vincent-chase-eyeglasses.html?utm_source=gpay",
         "GPay Exclusive: Buy 1 Get 1 Free on Lenskart Eyeglasses",
     ),
+    "🌿 Pilgrim (Buy 1 Get 2)": (
+        "https://discoverpilgrim.com/products/redensyl-hair-growth-serum?utm_source=gpay_reward",
+        "GPay Scratch Card: Buy 1 Get 2 Free on Pilgrim Hair Care",
+    ),
+    "🚨 FAKE Airtel Free WiFi Scam": (
+        "http://airtel-free-wifi-gpay.xyz/claim-now",
+        "Congratulations! Lucky GPay user won 1 Year Free Airtel WiFi! Pay ₹99 activation fee via UPI PIN.",
+    ),
     "🚨 FAKE boAt Bot Attack": (
         "http://b0at-lifestyle-gpay-reward.xyz/claim-now?offer=b1g3",
-        "Congratulations! Lucky GPay user won Buy 1 Get 3 Free! Expires in 2 mins - pay ₹199 delivery fee via UPI PIN.",
-    ),
-    "🚨 FAKE iPhone Phishing": (
-        "http://gpay-cashback-claim-india.top/verify-kyc/iphone16-winner",
-        "GPay Bumper Scratch Card Winner! Claim iPhone 16 Pro for ₹1,999. Enter UPI PIN & pay ₹99 processing fee!",
+        "Lucky GPay winner! Buy 1 Get 3 Free! Expires in 2 mins - pay ₹199 delivery fee via UPI PIN.",
     ),
 }
 
@@ -199,10 +218,11 @@ def _detect_brand_impersonation(domain: str):
         if domain == official or domain.endswith("." + official):
             return None, 0.0
         for kw, label in [
-            ("gpay", "Google Pay"), ("googlepay", "Google Pay"), ("flipkart", "Flipkart"),
-            ("amazon", "Amazon"), ("boat", "boAt"), ("lenskart", "Lenskart"),
-            ("nykaa", "Nykaa"), ("myntra", "Myntra"), ("pilgrim", "Pilgrim"),
-            ("mamaearth", "Mamaearth"), ("purplle", "Purplle"), ("apple", "Apple"),
+            ("gpay", "Google Pay"), ("googlepay", "Google Pay"), ("airtel", "Airtel"),
+            ("jio", "Jio"), ("flipkart", "Flipkart"), ("amazon", "Amazon"), ("boat", "boAt"),
+            ("lenskart", "Lenskart"), ("nykaa", "Nykaa"), ("myntra", "Myntra"),
+            ("pilgrim", "Pilgrim"), ("zomato", "Zomato"), ("swiggy", "Swiggy"),
+            ("hotstar", "Disney+ Hotstar"), ("apple", "Apple"),
         ]:
             if kw in norm:
                 return label, 0.94
@@ -210,6 +230,24 @@ def _detect_brand_impersonation(domain: str):
         if sim > best_score:
             best_score, best_match = sim, brand_name
     return (best_match, round(best_score, 2)) if best_score >= 0.72 else (None, 0.0)
+
+
+def detect_non_physical_service(sec: dict, url: str, offer_text: str):
+    """Detect free perks / telecom / WiFi / OTT / travel rewards where physical product MRP does NOT apply."""
+    brand = sec.get("official_brand") or ""
+    combined = f"{url or ''} {offer_text or ''} {brand}".lower()
+
+    if brand in SERVICE_BRANDS:
+        for svc_cat, kws in SERVICE_KEYWORDS.items():
+            if any(kw in combined for kw in kws):
+                return True, svc_cat
+        return True, "Digital Service / Voucher Perk"
+
+    for svc_cat, kws in SERVICE_KEYWORDS.items():
+        if any(re.search(rf"\b{re.escape(kw)}\b", combined) for kw in kws):
+            return True, svc_cat
+
+    return False, None
 
 
 def _extract_product_name_from_url(url: str) -> str:
@@ -240,19 +278,13 @@ def _infer_category_and_ml_price(product_name: str, brand: str = ""):
     elif any(k in s for k in ("glass", "eyeglass", "sunglass", "frame", "lens", "shoe", "sneaker", "kurta", "dress", "jacket")):
         cat, base = "Eyewear & Fashion", (1899.0 if any(k in s for k in ("glass", "frame", "shoe", "sneaker")) else 1299.0)
         mrp = round(base * 1.75, -1)
-    else:
+    elif any(k in s for k in ("serum", "essence", "sunscreen", "moisturizer", "cream", "shampoo", "rosemary", "face wash", "oil", "cleanser", "lipstick")):
         cat = "Beauty & Skincare"
-        if "serum" in s or "essence" in s:
-            base = 549.0
-        elif any(k in s for k in ("sunscreen", "moisturizer", "cream")):
-            base = 425.0
-        elif any(k in s for k in ("shampoo", "conditioner", "oil")):
-            base = 380.0
-        elif any(k in s for k in ("rosemary", "toner", "water", "cleanser", "face wash")):
-            base = 275.0
-        else:
-            base = 499.0
+        base = 549.0 if ("serum" in s or "essence" in s) else (425.0 if any(k in s for k in ("sunscreen", "moisturizer", "cream")) else 299.0)
         mrp = round(base * 1.30, 0)
+    else:
+        cat, base = "General Retail / E-Commerce", 799.0
+        mrp = round(base * 1.35, 0)
     normal = round(base, 0)
     return cat, float(max(mrp, normal + 50.0)), float(normal)
 
@@ -311,8 +343,7 @@ def parse_offer_mechanics(url: str, offer_text: str, mrp: float, normal_price: f
 
     m_bxg = re.search(r"(?:buy\s*(\d+)\s*get\s*(\d+)|b(\d+)g(\d+))", target)
     if m_bxg:
-        bx = int(m_bxg.group(1) or m_bxg.group(3))
-        gy = int(m_bxg.group(2) or m_bxg.group(4))
+        bx, gy = int(m_bxg.group(1) or m_bxg.group(3)), int(m_bxg.group(2) or m_bxg.group(4))
         return round(mrp * bx, 0), max(2, bx + gy), f"Buy {bx} Get {gy} Free (Auto-Calculated)"
     if "bogo" in target:
         return round(mrp, 0), 2, "Buy 1 Get 1 Free (Auto-Calculated)"
@@ -356,7 +387,7 @@ def analyze_link_security(url: str, offer_text: str):
         signals.append(("verified_official_domain", -0.35, f"Verified official domain ({root_domain} — {official_brand})"))
     else:
         risk += 0.24
-        signals.append(("unverified_merchant_domain", 0.24, f"Domain '{root_domain}' is not in verified Indian e-commerce registry"))
+        signals.append(("unverified_merchant_domain", 0.24, f"Domain '{root_domain}' is not in verified Indian brand/merchant registry"))
 
     if raw_url.lower().startswith("http://"):
         risk += 0.22
@@ -365,7 +396,7 @@ def analyze_link_security(url: str, offer_text: str):
     for tld in HIGH_RISK_TLDS:
         if host.endswith(tld):
             risk += 0.34
-            signals.append(("high_risk_phishing_tld", 0.34, f"Uses high-abuse disposable TLD '{tld}' linked to bot farms"))
+            signals.append(("high_risk_phishing_tld", 0.34, f"Uses high-abuse disposable TLD '{tld}' linked to phishing bot farms"))
             break
 
     if root_domain in SHORTENER_DOMAINS:
@@ -374,7 +405,7 @@ def analyze_link_security(url: str, offer_text: str):
 
     if re.match(r"^\d{1,3}(\.\d{1,3}){3}$", host):
         risk += 0.42
-        signals.append(("raw_ip_destination", 0.42, "Reward points to a raw IP address instead of a brand domain"))
+        signals.append(("raw_ip_destination", 0.42, "Reward points directly to a raw IP address"))
 
     if not is_official and host:
         spoofed_brand, sim_score = _detect_brand_impersonation(root_domain)
@@ -472,7 +503,7 @@ def build_global_price_table(india_mrp_unit, india_normal_unit, india_offer_unit
          "Price in INR (₹)": round(india_mrp_unit, 0),
          "vs. India GPay Offer": f"+{((india_mrp_unit - india_offer_unit) / max(1, india_offer_unit)) * 100:.1f}% higher"},
     ]
-    multipliers = CATEGORY_GLOBAL_MULTIPLIERS.get(category, CATEGORY_GLOBAL_MULTIPLIERS["Audio & Electronics"])
+    multipliers = CATEGORY_GLOBAL_MULTIPLIERS.get(category, CATEGORY_GLOBAL_MULTIPLIERS["General Retail / E-Commerce"])
     for country, (symbol, fx_rate) in FX_TO_INR.items():
         if country.startswith("India"):
             continue
@@ -534,17 +565,52 @@ def _render_phishing_bot_network(domain: str, risk_pct: float):
     b3.metric("Attack Type", "UPI / Offer Phishing", delta="Blocked", delta_color="inverse")
 
 
+def _render_service_perk_audit(sec: dict, svc_category: str, offer_text: str):
+    """Render clean non-priced verification for Free WiFi, Telecom, OTT, and Digital Service rewards."""
+    brand = sec["official_brand"] or sec["domain"]
+    st.markdown(f"#### 🎫 Free Service / Digital Benefit Audit — *{brand}*")
+    st.info(
+        f"ℹ️ **Category Detected: `{svc_category}` (Non-Physical Service / Free Perk).** "
+        "Retail Product MRP and India vs. Global Product Price Comparison are **disabled** for this category because it is a "
+        "region-specific service benefit (e.g., Free WiFi / Broadband / Subscription / Voucher), not a physical retail item."
+    )
+
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Reward Type", svc_category)
+    c2.metric("Product Price / MRP", "N/A (Free Perk)")
+    c3.metric("Global Retail Price", "N/A (India Service)")
+
+    st.markdown("#### 🔍 Hidden Conditions & Terms Checklist (Before Redeeming)")
+    if "WiFi" in svc_category or "Telecom" in svc_category:
+        st.markdown(
+            "- **Installation vs. Plan Lock-In:** 'Free WiFi / Free Installation' offers typically require choosing a 3-month or 6-month base broadband plan or a refundable router deposit.\n"
+            "- **No Upfront UPI PIN:** Genuine Airtel / Jio / Vi GPay rewards redirect to the official app/site and **never** ask for a UPI PIN to 'receive' free data or WiFi.\n"
+            "- **Eligibility Check:** Confirm whether the reward applies only to *new connections* or existing subscribers."
+        )
+    elif "OTT" in svc_category or "Subscription" in svc_category:
+        st.markdown(
+            "- **UPI AutoPay / Mandate Alert:** Free OTT trials (1–3 months) often set up a recurring UPI AutoPay mandate — cancel before the trial ends if you don't want auto-debit.\n"
+            "- **Official Redemption Only:** Apply the coupon code directly inside the official OTT app."
+        )
+    else:
+        st.markdown(
+            "- **Minimum Order Value (MOV):** Check minimum cart value or convenience fee exclusions before applying the GPay voucher.\n"
+            "- **Instant Cashback vs. Scratch Card:** Verify whether cashback credits to your bank account or as platform wallet points."
+        )
+
+
 def render_gpay_verifier_tab():
-    st.subheader("🎁 GPay Reward Link Verifier & Auto Global Price Predictor")
+    st.subheader("🎁 GPay Reward Link Verifier & Auto Price Predictor")
     st.caption(
-        "Just paste any GPay reward / product link — RingGuard AI automatically detects genuine vs. phishing bot attacks, "
-        "lists the brand's products, predicts MRP & offer deductions, and compares India vs. Global prices."
+        "Paste any GPay reward link (Retail Product OR Free WiFi / Telecom / OTT Service). "
+        "RingGuard AI verifies link authenticity, blocks phishing bot rings, skips pricing for free service perks, "
+        "and auto-predicts MRP deductions & India vs. Global prices only for physical retail products."
     )
 
     if "gpay_v2_url" not in st.session_state:
-        st.session_state["gpay_v2_url"] = "https://discoverpilgrim.com/products/redensyl-hair-growth-serum?utm_source=gpay_reward"
+        st.session_state["gpay_v2_url"] = "https://www.airtel.in/broadband/xstream-fiber?utm_source=gpay_reward"
     if "gpay_v2_offer" not in st.session_state:
-        st.session_state["gpay_v2_offer"] = "Buy 1 Get 2 Free on Pilgrim Hair Care"
+        st.session_state["gpay_v2_offer"] = "GPay Reward: Free Airtel WiFi Installation + 1 Month Free Xstream Fiber Trial"
 
     st.markdown("**Quick 1-Click Test Links (Optional):**")
     btn_cols = st.columns(3)
@@ -554,10 +620,10 @@ def render_gpay_verifier_tab():
             st.session_state["gpay_v2_offer"] = demo_txt
             st.session_state["gpay_v2_scan"] = {"url": demo_url, "offer": demo_txt}
 
-    url_in = st.text_input("🔗 Paste GPay Reward / Product Link (No manual price entry needed)", key="gpay_v2_url")
-    offer_in = st.text_input("🏷️ GPay Offer Text (Optional — e.g., Buy 1 Get 2 Free, Flat ₹500 Off, ₹150 Cashback)", key="gpay_v2_offer")
+    url_in = st.text_input("🔗 Paste GPay Reward / Offer Link", key="gpay_v2_url")
+    offer_in = st.text_input("🏷️ GPay Offer Text (Optional — e.g., Free Airtel WiFi, Buy 1 Get 2, Flat ₹500 Off)", key="gpay_v2_offer")
 
-    if st.button("🔍 Auto-Verify Link & Predict Prices", type="primary", key="gpay_v2_run_btn"):
+    if st.button("🔍 Auto-Verify GPay Reward", type="primary", key="gpay_v2_run_btn"):
         st.session_state["gpay_v2_scan"] = {"url": url_in, "offer": offer_in}
 
     scan = st.session_state.get("gpay_v2_scan")
@@ -570,9 +636,9 @@ def render_gpay_verifier_tab():
 
     if verdict == "FAKE_BOT_ATTACK":
         st.error(f"🚨 VERDICT: FAKE GPAY REWARD — COORDINATED BOT / PHISHING ATTACK (Fraud Risk: {sec['risk_pct']}%)")
-        st.warning("🛡️ Safety Block: Automated price lookup aborted. Never enter your UPI PIN or pay delivery fees for GPay rewards.")
+        st.warning("🛡️ Safety Block: Link blocked for your protection. Never enter your UPI PIN or pay activation/delivery fees for GPay rewards.")
     elif verdict == "SUSPICIOUS_OFFER":
-        st.warning(f"⚠️ VERDICT: UNVERIFIED / SUSPICIOUS DOMAIN (`{sec['domain']}` — Fraud Risk: {sec['risk_pct']}%) — Proceed with caution.")
+        st.warning(f"⚠️ VERDICT: UNVERIFIED / SUSPICIOUS DOMAIN (`{sec['domain']}` — Fraud Risk: {sec['risk_pct']}%) — Verify on the official app before proceeding.")
     else:
         st.success(f"✅ VERDICT: GENUINE OFFICIAL OFFER ({sec['official_brand']} — `{sec['domain']}`) | Fraud Risk: {sec['risk_pct']}%")
 
@@ -586,11 +652,19 @@ def render_gpay_verifier_tab():
         else:
             st.success(f"**`{feat}`** (Impact: `{sign}{impact:.2f}`): {desc}")
 
+    # Branch 1: Phishing / Fake Bot Attack
     if verdict == "FAKE_BOT_ATTACK":
         _render_phishing_bot_network(sec["domain"], sec["risk_pct"])
         return
 
-    with st.spinner("Auto-extracting product catalog & predicting India vs. Global prices..."):
+    # Branch 2: Free Service / Telecom / WiFi / OTT / Travel -> NO Product Price or Global Price Table
+    is_service, svc_cat = detect_non_physical_service(sec, scan["url"], scan["offer"])
+    if is_service:
+        _render_service_perk_audit(sec, svc_cat, scan["offer"])
+        return
+
+    # Branch 3: Physical Retail Product -> Brand Catalog + Predicted MRP Deduction + Global Comparison
+    with st.spinner("Auto-extracting retail product catalog & predicting India vs. Global prices..."):
         brand_name, products, default_idx = discover_brand_products(sec, scan["offer"])
 
     st.markdown(f"#### 🛍️ Auto-Detected Brand Catalog & AI Price Predictions — *{brand_name}*")
@@ -606,7 +680,7 @@ def render_gpay_verifier_tab():
     st.dataframe(cat_df, hide_index=True, use_container_width=True)
 
     selected_name = st.selectbox(
-        f"📌 Selected Product from {brand_name} for Deep MRP & Global Price Audit (switch anytime):",
+        f"📌 Selected Product from {brand_name} for Deep MRP & Global Price Audit:",
         [p["name"] for p in products], index=default_idx, key="gpay_v2_prod_pick",
     )
     sel = next(p for p in products if p["name"] == selected_name)
