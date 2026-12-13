@@ -3,6 +3,7 @@ import html
 import json
 import math
 import re
+import socket
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
@@ -207,6 +208,35 @@ HTTP_HEADERS = {
 }
 
 
+def _is_valid_hostname(host: str) -> bool:
+    """Reject gibberish like 'ii.wvjds,h.vcokm', spaces, commas, or malformed domains."""
+    if not host or len(host) > 253 or "." not in host:
+        return False
+    # Allow raw IPv4 to pass through so phishing IP detector catches it
+    if re.match(r"^\d{1,3}(\.\d{1,3}){3}$", host):
+        return all(0 <= int(p) <= 255 for p in host.split("."))
+    labels = host.split(".")
+    if len(labels) < 2:
+        return False
+    for lbl in labels:
+        if not lbl or len(lbl) > 63:
+            return False
+        if not re.match(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$", lbl):
+            return False
+    tld = labels[-1]
+    if not re.match(r"^[a-z]{2,12}$", tld):
+        return False
+    return True
+
+
+def _domain_resolves_dns(host: str) -> bool:
+    try:
+        socket.getaddrinfo(host, None)
+        return True
+    except Exception:
+        return False
+
+
 def _http_get(url: str, timeout: float = 6.0, max_bytes: int = 1_500_000):
     if HAS_REQUESTS:
         try:
@@ -276,13 +306,11 @@ def _detect_brand_impersonation(domain: str):
 
 
 def decode_url_campaign_details(url: str):
-    """Decode path segments and UTM / GPay campaign tags into plain, human-readable bullet points."""
     parsed = urlparse(url)
     path = parsed.path or ""
     qs = parse_qs(parsed.query)
     bullets = []
 
-    # 1. Path meaning
     m_col = re.search(r"/collections?/([^/?#]+)", path, re.I)
     m_prod = re.search(r"/products?/([^/?#]+)", path, re.I)
     if m_col:
@@ -299,7 +327,6 @@ def decode_url_campaign_details(url: str):
     elif path and path != "/":
         bullets.append(f"**Destination Path (`{path}`):** Specific landing / offer page inside the website.")
 
-    # 2. UTM & Campaign Parameters
     for key, label in [
         ("utm_source", "Traffic Source"),
         ("utm_medium", "Reward Channel"),
@@ -518,9 +545,38 @@ def read_open_website_live(url: str):
 def analyze_link_step1(raw_link: str, offer_note: str):
     parsed_url, host, extra_txt, proto = _normalize_input(raw_link)
     combined_note = f"{offer_note or ''} {extra_txt}".strip()
-    root_domain = _extract_root_domain(host) if host else ""
-    full_lower, note_lower = parsed_url.lower(), combined_note.lower()
+    note_lower = combined_note.lower()
 
+    # 1. Strict URL / Hostname Validation FIRST — reject random gibberish like 'ii.wvjds,h.vcokm'
+    if not _is_valid_hostname(host):
+        return {
+            "verdict": "INVALID_LINK",
+            "true_or_fake": "INVALID LINK — Not a valid website URL",
+            "risk_pct": 95.0,
+            "parsed_url": raw_link,
+            "domain": host or "Invalid",
+            "is_official": False,
+            "company_name": "Invalid / Unrecognized Input",
+            "brand_desc": "Not a valid web address",
+            "link_category": "Invalid URL",
+            "is_physical_retail_domain": False,
+            "is_service_link": True,
+            "live_products": [],
+            "url_breakdown": [],
+            "about_text": (
+                f"`{raw_link}` is **not a valid website link** (contains invalid characters, missing domain extension, or random text). "
+                "Please paste a complete link starting with `https://...` (for example, from Google Pay rewards or a shopping site)."
+            ),
+            "combined_note": combined_note,
+            "signals": [
+                ("invalid_url_syntax", 0.90, f"Malformed hostname `{host or raw_link}` — contains illegal characters or invalid domain format."),
+            ],
+        }
+
+    root_domain = _extract_root_domain(host)
+    full_lower = parsed_url.lower()
+
+    # 2. Quick Phishing Pre-Check (before outbound fetch)
     pre_risk = 0.08
     if proto == "http":
         pre_risk += 0.22
@@ -528,24 +584,58 @@ def analyze_link_step1(raw_link: str, offer_note: str):
         pre_risk += 0.34
     if re.match(r"^\d{1,3}(\.\d{1,3}){3}$", host):
         pre_risk += 0.42
-    spoof_pre, _ = _detect_brand_impersonation(root_domain) if host else (None, 0.0)
+    spoof_pre, _ = _detect_brand_impersonation(root_domain)
     if spoof_pre:
         pre_risk += 0.38
     if any(re.search(pat, note_lower) for pat, _, _, _ in SCAM_TEXT_PATTERNS[:2]):
         pre_risk += 0.35
 
-    final_url, live_products, http_status = parsed_url, [], 0
-    if host and "." in host and pre_risk < 0.60:
-        final_url, live_products, http_status = read_open_website_live(parsed_url)
-        final_host = (urlparse(final_url).netloc or "").lower().split(":")[0]
-        if final_host:
-            host = final_host
-            root_domain = _extract_root_domain(host)
-            full_lower = final_url.lower()
+    # 3. Check if already in official registry before network lookup
+    is_official_pre = any(host == off or host.endswith("." + off) for off in OFFICIAL_DOMAINS)
 
+    final_url, live_products, http_status = parsed_url, [], 0
+    dns_ok = True
+    if pre_risk < 0.60:
+        if not is_official_pre:
+            dns_ok = _domain_resolves_dns(host)
+        if dns_ok:
+            final_url, live_products, http_status = read_open_website_live(parsed_url)
+            final_host = (urlparse(final_url).netloc or "").lower().split(":")[0]
+            if final_host and _is_valid_hostname(final_host):
+                host = final_host
+                root_domain = _extract_root_domain(host)
+                full_lower = final_url.lower()
+
+    # 4. If NOT phishing, NOT official, AND domain does not exist on the internet (DNS failed) -> INVALID / NON-EXISTENT
+    if pre_risk < 0.60 and not is_official_pre and not dns_ok:
+        return {
+            "verdict": "INVALID_LINK",
+            "true_or_fake": "INVALID / FAKE LINK — Website Does Not Exist",
+            "risk_pct": 92.0,
+            "parsed_url": parsed_url,
+            "domain": root_domain,
+            "is_official": False,
+            "company_name": "Non-Existent Domain",
+            "brand_desc": "Domain failed DNS resolution",
+            "link_category": "Unreachable / Invalid",
+            "is_physical_retail_domain": False,
+            "is_service_link": True,
+            "live_products": [],
+            "url_breakdown": [],
+            "about_text": (
+                f"The domain **`{host}`** does **not exist on the internet** (DNS lookup failed). "
+                "This could be a typo, random text, or a dead/fake link — do not treat it as safe."
+            ),
+            "combined_note": combined_note,
+            "signals": [
+                ("dns_domain_not_found", 0.85, f"Domain `{host}` could not be resolved on public DNS — website does not exist."),
+            ],
+        }
+
+    # 5. Full Security Scoring
     risk, signals = 0.08, []
     is_official = False
-    company_name = root_domain.split(".")[0].capitalize() if root_domain else "Others"
+    company_name = root_domain.split(".")[0].capitalize()
     link_category = "Others"
     is_physical_retail_domain = False
     brand_desc = f"External website (`{root_domain}`)"
@@ -559,18 +649,13 @@ def analyze_link_step1(raw_link: str, offer_note: str):
             brand_desc = b_desc
             break
 
-    if not host or "." not in host:
-        risk += 0.35
-        signals.append(("invalid_or_incomplete_link", 0.35, "Not a complete website URL — could not verify a domain name."))
-    elif is_official:
+    if is_official:
         risk -= 0.06
         signals.append(("verified_official_domain", -0.35, f"Official verified domain (`{root_domain}` — {company_name})."))
-    elif live_products and proto == "https":
-        risk += 0.14
-        signals.append(("active_https_storefront", 0.14, f"Active HTTPS store (`{root_domain}`) — falls under Others; verify seller before paying."))
     else:
-        risk += 0.24
-        signals.append(("unverified_domain", 0.24, f"Domain `{root_domain}` is not in the verified Indian brand registry (Others)."))
+        # Unknown domains ALWAYS carry at least CAUTION risk (never green Safe!)
+        risk += 0.34
+        signals.append(("unverified_external_domain", 0.34, f"Domain `{root_domain}` is not in the verified Indian brand registry (Others) — verify seller before paying."))
 
     if proto == "http":
         risk += 0.22
@@ -592,7 +677,7 @@ def analyze_link_step1(raw_link: str, offer_note: str):
         signals.append(("raw_ip_address", 0.42, "Points directly to a raw IP address instead of a brand domain."))
 
     spoofed_brand = None
-    if not is_official and host:
+    if not is_official:
         spoofed_brand, sim_score = _detect_brand_impersonation(root_domain)
         if spoofed_brand:
             risk += 0.38
@@ -612,12 +697,12 @@ def analyze_link_step1(raw_link: str, offer_note: str):
     if risk_score >= 0.60:
         verdict = "FAKE_BOT_ATTACK"
         true_or_fake = "FAKE — NOT SAFE (Phishing / Bot Scam)"
-    elif risk_score >= 0.35:
+    elif risk_score >= 0.35 or not is_official:
         verdict = "SUSPICIOUS"
-        true_or_fake = "UNVERIFIED / CAUTION (Check carefully before paying)"
+        true_or_fake = "UNVERIFIED / CAUTION (External Website — Verify Before Paying)"
     else:
         verdict = "GENUINE"
-        true_or_fake = "TRUE — SAFE OFFICIAL LINK" if is_official else "LOW RISK — ACTIVE WEBSITE (Verify Seller)"
+        true_or_fake = "TRUE — SAFE OFFICIAL LINK"
 
     signals.sort(key=lambda x: abs(x[1]), reverse=True)
 
@@ -651,15 +736,16 @@ def analyze_link_step1(raw_link: str, offer_note: str):
             "No physical product MRP applies here — check plan lock-in, eligibility, or UPI AutoPay renewal terms on the official page."
         )
     elif live_products or (is_official and is_physical_retail_domain):
-        src_lbl = "Google Pay reward campaign link" if is_gpay_tagged else "official retail store link"
+        src_lbl = "Google Pay reward campaign link" if is_gpay_tagged else "retail store link"
+        prefix = "genuine" if is_official else "external"
         about_text = (
-            f"This is a **genuine {src_lbl}** from **{company_name}** — {brand_desc}. "
+            f"This is a **{prefix} {src_lbl}** from **{company_name}** — {brand_desc}. "
             "Check the live/market product rates and offer savings breakdown below before purchasing."
         )
     else:
         about_text = (
-            f"This is a **general / external link** pointing to `{root_domain}` (Category: `{link_category}`). "
-            "No public retail product price was found on this page."
+            f"This is an **unverified external website** (`{root_domain}`, Category: `{link_category}`). "
+            "It resolves on the internet, but no public product price was detected and it is not in the verified Indian brand list."
         )
 
     return {
@@ -667,7 +753,7 @@ def analyze_link_step1(raw_link: str, offer_note: str):
         "true_or_fake": true_or_fake,
         "risk_pct": round(risk_score * 100.0, 1),
         "parsed_url": final_url,
-        "domain": root_domain or "N/A",
+        "domain": root_domain,
         "is_official": is_official,
         "company_name": spoofed_brand if (verdict == "FAKE_BOT_ATTACK" and spoofed_brand) else company_name,
         "brand_desc": brand_desc,
@@ -683,7 +769,6 @@ def analyze_link_step1(raw_link: str, offer_note: str):
 
 
 def compute_offer_payment(url: str, note: str, mrp: float, market: float, default_offer: str = "Listed Sale Price"):
-    # Check ONLY explicit offer wording (avoid matching campaign folder numbers like Collection_Nov_500 as ₹500 off!)
     s = (note or "").strip().lower()
     url_offer_part = re.sub(r"utm_[a-z]+=[^&]+", "", (url or "").lower())
     combined = f"{s} {url_offer_part}"
@@ -731,7 +816,7 @@ def _extract_slug_name(url: str) -> str:
 
 
 def resolve_priced_products_step2(step1: dict):
-    if step1["verdict"] == "FAKE_BOT_ATTACK" or step1["is_service_link"]:
+    if step1["verdict"] in ("FAKE_BOT_ATTACK", "INVALID_LINK") or step1["is_service_link"]:
         return False, []
 
     url = step1["parsed_url"]
@@ -855,37 +940,37 @@ def _render_bot_attack_graph(domain: str, risk_pct: float):
 def render_gpay_verifier_tab():
     st.subheader("🎁 GPay Reward & Offer Link Verifier")
     st.caption(
-        "Paste any GPay reward or website link — see what brand/campaign it is, whether it is True or Fake, "
-        "what the hidden URL parameters mean, and (for product links) real market rates vs. MRP & Global prices."
+        "Paste any GPay reward or website link — see whether the link is valid, what brand/campaign it is, "
+        "whether it is True or Fake, and (for product links) real market rates vs. MRP & Global prices."
     )
 
     link_input = st.text_input(
         "🔗 Enter or paste the link",
         value="",
         placeholder="Paste your GPay reward, product offer, or any website link here...",
-        key="gpay_v4_link_in",
+        key="gpay_v5_link_in",
     )
     offer_note = st.text_input(
         "🏷️ GPay Scratch Card Offer Text (Optional — e.g., Buy 1 Get 1, Flat ₹200 Off, ₹500 Voucher)",
         value="",
         placeholder="Optional: paste the coupon / offer wording if you have it",
-        key="gpay_v4_offer_in",
+        key="gpay_v5_offer_in",
     )
 
-    if st.button("🔍 Analyze Link", type="primary", key="gpay_v4_btn"):
+    if st.button("🔍 Analyze Link", type="primary", key="gpay_v5_btn"):
         if not (link_input or "").strip():
             st.warning("Please enter or paste a link first.")
             return
-        st.session_state["gpay_v4_scan"] = {
+        st.session_state["gpay_v5_scan"] = {
             "link": link_input.strip(),
             "offer": offer_note.strip(),
         }
 
-    scan = st.session_state.get("gpay_v4_scan")
+    scan = st.session_state.get("gpay_v5_scan")
     if not scan:
         return
 
-    with st.spinner("Analyzing link security, decoding campaign parameters & reading live website rates..."):
+    with st.spinner("Validating URL, checking DNS & reading live website details..."):
         step1 = analyze_link_step1(scan["link"], scan["offer"])
         has_price, products = resolve_priced_products_step2(step1)
 
@@ -895,7 +980,9 @@ def render_gpay_verifier_tab():
     st.markdown("### 1️⃣ Link & Campaign Analysis")
     st.markdown(f"**Company / Brand:** **{step1['company_name']}** — `{step1['link_category']}` (`{step1['domain']}`)")
 
-    if step1["verdict"] == "FAKE_BOT_ATTACK":
+    if step1["verdict"] == "INVALID_LINK":
+        st.error(f"**Status:** ❌ {step1['true_or_fake']}")
+    elif step1["verdict"] == "FAKE_BOT_ATTACK":
         st.error(f"**True or Fake:** 🚨 {step1['true_or_fake']} (Fraud Risk: {step1['risk_pct']}%)")
     elif step1["verdict"] == "SUSPICIOUS":
         st.warning(f"**True or Fake:** ⚠️ {step1['true_or_fake']} (Risk: {step1['risk_pct']}%)")
@@ -919,6 +1006,9 @@ def render_gpay_verifier_tab():
             else:
                 st.success(f"**`{feat}`** (`{sign}{impact:.2f}`): {desc}")
 
+    if step1["verdict"] == "INVALID_LINK":
+        return
+
     if step1["verdict"] == "FAKE_BOT_ATTACK":
         _render_bot_attack_graph(step1["domain"], step1["risk_pct"])
         return
@@ -930,7 +1020,6 @@ def render_gpay_verifier_tab():
     st.markdown("---")
     st.markdown(f"### 2️⃣ Products & Real Market Rates — *{step1['company_name']}*")
 
-    # Show all detected / catalog products at a glance
     overview_df = pd.DataFrame([
         {
             "Product Name": p["name"],
@@ -945,11 +1034,11 @@ def render_gpay_verifier_tab():
     st.dataframe(overview_df, hide_index=True, use_container_width=True)
 
     choices = [p["name"] for p in products] + ["Others"]
-    picked = st.selectbox("Select a product for deep MRP & Global Price Audit (or choose Others):", choices, key="gpay_v4_prod_sel")
+    picked = st.selectbox("Select a product for deep MRP & Global Price Audit (or choose Others):", choices, key="gpay_v5_prod_sel")
 
     if picked == "Others":
-        c_name = st.text_input("Enter product name (Others)", value="", placeholder="e.g., Custom Perfume / Skincare Item", key="gpay_v4_other_name").strip() or "Others Product"
-        c_cat = st.selectbox("Select Category", ["Beauty & Skincare", "Audio & Electronics", "Eyewear & Fashion", "Smartphones & Tech", "Others"], index=4, key="gpay_v4_other_cat")
+        c_name = st.text_input("Enter product name (Others)", value="", placeholder="e.g., Custom Perfume / Skincare Item", key="gpay_v5_other_name").strip() or "Others Product"
+        c_cat = st.selectbox("Select Category", ["Beauty & Skincare", "Audio & Electronics", "Eyewear & Fashion", "Smartphones & Tech", "Others"], index=4, key="gpay_v5_other_cat")
         _, p_mrp, p_mkt = _infer_fallback_price(c_name, step1["company_name"], step1["parsed_url"])
         pay_t, units, rule = compute_offer_payment(step1["parsed_url"], step1["combined_note"], p_mrp, p_mkt, "Listed Sale Price")
         eff_u = round(pay_t / units, 2)
