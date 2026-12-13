@@ -10,6 +10,12 @@ import pandas as pd
 import streamlit as st
 
 try:
+    import requests
+    HAS_REQUESTS = True
+except Exception:
+    HAS_REQUESTS = False
+
+try:
     import plotly.graph_objects as go
     HAS_PLOTLY = True
 except Exception:
@@ -30,6 +36,7 @@ OFFICIAL_DOMAINS = {
     "amazon.com": ("Amazon Global", "E-Commerce Marketplace", True),
     "flipkart.com": ("Flipkart", "E-Commerce Marketplace", True),
     "myntra.com": ("Myntra", "Eyewear & Fashion", True),
+    "ajio.com": ("AJIO", "Eyewear & Fashion", True),
     "nykaa.com": ("Nykaa", "Beauty & Skincare", True),
     "purplle.com": ("Purplle / Alps Goodness", "Beauty & Skincare", True),
     "discoverpilgrim.com": ("Pilgrim", "Beauty & Skincare", True),
@@ -39,15 +46,36 @@ OFFICIAL_DOMAINS = {
     "dotandkey.com": ("Dot & Key", "Beauty & Skincare", True),
     "plumgoodness.com": ("Plum Goodness", "Beauty & Skincare", True),
     "thedermaco.com": ("The Derma Co", "Beauty & Skincare", True),
+    "aqualogica.in": ("Aqualogica", "Beauty & Skincare", True),
+    "foxtale.in": ("Foxtale", "Beauty & Skincare", True),
     "reequil.com": ("Re'equil", "Beauty & Skincare", True),
+    "mcaffeine.com": ("mCaffeine", "Beauty & Skincare", True),
+    "sugarcosmetics.com": ("SUGAR Cosmetics", "Beauty & Skincare", True),
+    "reneecosmetics.in": ("RENEE Cosmetics", "Beauty & Skincare", True),
+    "bellavitaorganic.com": ("Bella Vita Organic", "Beauty & Skincare", True),
+    "buywow.in": ("WOW Skin Science", "Beauty & Skincare", True),
+    "smytten.com": ("Smytten", "Beauty & Skincare", True),
+    "tirabeauty.com": ("Tira Beauty", "Beauty & Skincare", True),
+    "thedeconstruct.in": ("Deconstruct", "Beauty & Skincare", True),
+    "letshyphen.com": ("Hyphen", "Beauty & Skincare", True),
     "boat-lifestyle.com": ("boAt", "Audio & Electronics", True),
     "skullcandy.in": ("Skullcandy India", "Audio & Electronics", True),
     "gonoise.com": ("Noise", "Audio & Electronics", True),
+    "boultaudio.com": ("Boult Audio", "Audio & Electronics", True),
+    "fireboltt.com": ("Fire-Boltt", "Audio & Electronics", True),
+    "mivi.in": ("Mivi", "Audio & Electronics", True),
+    "portronics.com": ("Portronics", "Audio & Electronics", True),
     "lenskart.com": ("Lenskart", "Eyewear & Fashion", True),
-    "ajio.com": ("AJIO", "Eyewear & Fashion", True),
+    "snitch.co.in": ("Snitch", "Eyewear & Fashion", True),
+    "bewakoof.com": ("Bewakoof", "Eyewear & Fashion", True),
+    "thesouledstore.com": ("The Souled Store", "Eyewear & Fashion", True),
+    "titan.co.in": ("Titan", "Eyewear & Fashion", True),
+    "fastrack.in": ("Fastrack", "Eyewear & Fashion", True),
     "tatacliq.com": ("Tata CLiQ", "E-Commerce Marketplace", True),
     "croma.com": ("Croma", "Audio & Electronics", True),
     "meesho.com": ("Meesho", "E-Commerce Marketplace", True),
+    "firstcry.com": ("FirstCry", "E-Commerce Marketplace", True),
+    "jiomart.com": ("JioMart", "E-Commerce Marketplace", True),
     "apple.com": ("Apple", "Smartphones & Tech", True),
     "samsung.com": ("Samsung", "Smartphones & Tech", True),
     "oneplus.in": ("OnePlus India", "Smartphones & Tech", True),
@@ -78,17 +106,17 @@ OFFICIAL_DOMAINS = {
     "cult.fit": ("Cult.fit", "Fitness / Membership Perk", False),
 }
 
-SERVICE_KEYWORDS = [
-    "wifi", "wi-fi", "broadband", "fiber", "fibernet", "xstream", "recharge",
-    "prepaid", "postpaid", "data", "5g", "sim", "dth", "router", "installation",
-    "free trial", "trial", "subscription", "membership", "pass", "flight",
-    "hotel", "bus", "train", "ticket", "electricity", "fastag",
+STRICT_SERVICE_KEYWORDS = [
+    "wifi", "wi-fi", "broadband", "fibernet", "xstream", "recharge",
+    "prepaid", "postpaid", "dth", "free wifi", "free installation",
+    "ott subscription", "free subscription", "flight booking", "bus ticket",
+    "movie ticket", "electricity bill", "fastag",
 ]
 
 BEAUTY_KEYWORDS = [
     "serum", "moisturizer", "moisturiser", "sunscreen", "cleanser", "face wash",
-    "toner", "essence", "lipstick", "hair", "shampoo", "conditioner",
-    "rosemary", "skincare", "beauty", "cream", "gel", "oil", "mask",
+    "toner", "essence", "lipstick", "kajal", "mascara", "perfume", "hair",
+    "shampoo", "conditioner", "rosemary", "skincare", "beauty", "cream", "gel", "oil", "mask",
 ]
 
 HIGH_RISK_TLDS = {
@@ -97,7 +125,8 @@ HIGH_RISK_TLDS = {
 }
 
 SHORTENER_DOMAINS = {
-    "bit.ly", "tinyurl.com", "rb.gy", "t.co", "cutt.ly", "is.gd", "shorturl.at", "ow.ly",
+    "bit.ly", "tinyurl.com", "rb.gy", "t.co", "cutt.ly", "is.gd", "shorturl.at",
+    "ow.ly", "amzn.to", "fkrt.it", "gpay.app.goo.gl", "goo.gl",
 }
 
 PHISHING_URL_KEYWORDS = [
@@ -147,20 +176,6 @@ BRAND_CATALOG = {
         {"name": "Nykaa So Matte Lipstick (4.2g)", "category": "Beauty & Skincare", "mrp": 449.0, "market": 359.0, "default_offer": "Buy 1 Get 1 Free",
          "global": {"USA (USD)": 8.50, "UK (GBP)": 6.90, "UAE (AED)": 28.0, "Singapore (SGD)": 11.0, "Germany / EU (EUR)": 7.90}},
     ],
-    "Minimalist": [
-        {"name": "Minimalist 10% Niacinamide Face Serum (30ml)", "category": "Beauty & Skincare", "mrp": 599.0, "market": 569.0, "default_offer": "Flat ₹150 Off",
-         "global": {"USA (USD)": 11.99, "UK (GBP)": 9.99, "UAE (AED)": 39.0, "Singapore (SGD)": 15.50, "Germany / EU (EUR)": 10.99}},
-        {"name": "Minimalist SPF 50 Invisible Sunscreen (50g)", "category": "Beauty & Skincare", "mrp": 399.0, "market": 379.0, "default_offer": "Flat ₹100 Off",
-         "global": {"USA (USD)": 9.50, "UK (GBP)": 7.80, "UAE (AED)": 31.0, "Singapore (SGD)": 12.00, "Germany / EU (EUR)": 8.50}},
-    ],
-    "Dot & Key": [
-        {"name": "Dot & Key Vitamin C + E Super Bright Sunscreen SPF 50 (50g)", "category": "Beauty & Skincare", "mrp": 445.0, "market": 378.0, "default_offer": "Buy 1 Get 1 Free",
-         "global": {"USA (USD)": 9.99, "UK (GBP)": 7.99, "UAE (AED)": 32.0, "Singapore (SGD)": 12.50, "Germany / EU (EUR)": 8.90}},
-    ],
-    "Mamaearth": [
-        {"name": "Mamaearth Onion Hair Fall Control Shampoo (400ml)", "category": "Beauty & Skincare", "mrp": 559.0, "market": 475.0, "default_offer": "Buy 1 Get 1 Free",
-         "global": {"USA (USD)": 11.99, "UK (GBP)": 9.50, "UAE (AED)": 38.0, "Singapore (SGD)": 14.50, "Germany / EU (EUR)": 10.50}},
-    ],
     "boAt": [
         {"name": "boAt Airdopes 141 ANC Wireless Earbuds", "category": "Audio & Electronics", "mrp": 4490.0, "market": 1499.0, "default_offer": "Flat ₹500 Off",
          "global": {"USA (USD)": 24.99, "UK (GBP)": 21.99, "UAE (AED)": 79.0, "Singapore (SGD)": 32.0, "Germany / EU (EUR)": 24.50}},
@@ -170,26 +185,40 @@ BRAND_CATALOG = {
     "Lenskart": [
         {"name": "Lenskart Vincent Chase Full Rim Eyeglasses", "category": "Eyewear & Fashion", "mrp": 3500.0, "market": 2000.0, "default_offer": "Buy 1 Get 1 Free",
          "global": {"USA (USD)": 49.0, "UK (GBP)": 39.0, "UAE (AED)": 149.0, "Singapore (SGD)": 65.0, "Germany / EU (EUR)": 45.0}},
-        {"name": "Lenskart BLU Zero Power Computer Glasses", "category": "Eyewear & Fashion", "mrp": 1999.0, "market": 999.0, "default_offer": "Flat ₹300 Off",
-         "global": {"USA (USD)": 25.0, "UK (GBP)": 19.99, "UAE (AED)": 79.0, "Singapore (SGD)": 34.0, "Germany / EU (EUR)": 23.0}},
-    ],
-    "Amazon India": [
-        {"name": "Sony WH-CH520 Wireless Headphones", "category": "Audio & Electronics", "mrp": 5990.0, "market": 4490.0, "default_offer": "Flat ₹500 Off",
-         "global": {"USA (USD)": 59.99, "UK (GBP)": 49.00, "UAE (AED)": 199.0, "Singapore (SGD)": 79.0, "Germany / EU (EUR)": 54.99}},
-        {"name": "Alps Goodness Rosemary Water Spray (100ml)", "category": "Beauty & Skincare", "mrp": 250.0, "market": 215.0, "default_offer": "₹50 Cashback",
-         "global": {"USA (USD)": 5.99, "UK (GBP)": 4.50, "UAE (AED)": 18.0, "Singapore (SGD)": 7.50, "Germany / EU (EUR)": 5.20}},
-    ],
-    "Flipkart": [
-        {"name": "CMF by Nothing Buds Pro 2 ANC Earbuds", "category": "Audio & Electronics", "mrp": 5999.0, "market": 4299.0, "default_offer": "Flat ₹500 Off",
-         "global": {"USA (USD)": 59.00, "UK (GBP)": 59.00, "UAE (AED)": 219.0, "Singapore (SGD)": 85.0, "Germany / EU (EUR)": 59.00}},
-        {"name": "Noise ColorFit Pulse 3 Smartwatch", "category": "Audio & Electronics", "mrp": 5999.0, "market": 1399.0, "default_offer": "Flat ₹300 Off",
-         "global": {"USA (USD)": 24.99, "UK (GBP)": 21.00, "UAE (AED)": 79.0, "Singapore (SGD)": 31.0, "Germany / EU (EUR)": 23.00}},
     ],
 }
 
+HTTP_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+    ),
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,application/json;q=0.8,*/*;q=0.7",
+    "Accept-Language": "en-IN,en-GB;q=0.9,en;q=0.8",
+}
+
+
+def _http_get(url: str, timeout: float = 6.0, max_bytes: int = 1_500_000):
+    """Fetch URL with full redirect tracking and decompression."""
+    if HAS_REQUESTS:
+        try:
+            r = requests.get(url, headers=HTTP_HEADERS, timeout=timeout, allow_redirects=True)
+            if r.status_code < 400:
+                return r.url, r.text[:max_bytes], r.status_code
+            return r.url, "", r.status_code
+        except Exception:
+            return url, "", 0
+    try:
+        req = urllib.request.Request(url, headers=HTTP_HEADERS)
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            final_url = resp.geturl()
+            body = resp.read(max_bytes).decode("utf-8", errors="ignore")
+            return final_url, body, getattr(resp, "status", 200)
+    except Exception:
+        return url, "", 0
+
 
 def _normalize_input(raw: str):
-    """Extract URL even if user pastes a full GPay message containing a link."""
     txt = (raw or "").strip()
     if not txt:
         return "", "", "", ""
@@ -246,7 +275,7 @@ def _infer_category(text: str, default_cat: str = "Others") -> str:
         return "Beauty & Skincare"
     if any(k in s for k in ("earbud", "airdopes", "headphone", "speaker", "watch", "smartwatch", "buds", "audio")):
         return "Audio & Electronics"
-    if any(k in s for k in ("glass", "eyeglass", "sunglass", "frame", "shoe", "sneaker", "kurta", "dress", "fashion")):
+    if any(k in s for k in ("glass", "eyeglass", "sunglass", "frame", "shoe", "sneaker", "kurta", "dress", "shirt", "t-shirt", "jeans", "fashion")):
         return "Eyewear & Fashion"
     if any(k in s for k in ("iphone", "phone", "laptop", "tablet", "macbook", "tech")):
         return "Smartphones & Tech"
@@ -274,131 +303,265 @@ def _infer_fallback_price(name: str, company: str, url: str):
     return cat, float(max(mrp, market + 50.0)), float(market)
 
 
-@st.cache_data(ttl=600, show_spinner=False)
-def read_open_website_prices(url: str):
-    """Read real product title, MRP & selling price directly from open public websites (Shopify JSON / JSON-LD / OpenGraph)."""
-    headers = {
-        "User-Agent": (
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-        ),
-        "Accept": "text/html,application/json;q=0.9,*/*;q=0.8",
-        "Accept-Language": "en-IN,en;q=0.9",
-    }
-    parsed = urlparse(url)
-    origin = f"{parsed.scheme}://{parsed.netloc}"
+def _to_float(val):
+    if val is None:
+        return None
+    if isinstance(val, (int, float)):
+        return float(val) if val > 0 else None
+    s = re.sub(r"[^\d.]", "", str(val).replace(",", ""))
+    if not s or s.count(".") > 1:
+        return None
+    try:
+        v = float(s)
+        return v if v > 0 else None
+    except Exception:
+        return None
 
-    # 1. Shopify single product JSON (/products/<slug>.json)
-    m_prod = re.search(r"/products/([^/?#]+)", parsed.path)
-    if m_prod:
+
+def _walk_jsonld(obj, found_list):
+    """Recursively extract Product name, selling price, and MRP from any nested JSON-LD / @graph."""
+    if isinstance(obj, list):
+        for el in obj:
+            _walk_jsonld(el, found_list)
+        return
+    if not isinstance(obj, dict):
+        return
+    if "@graph" in obj:
+        _walk_jsonld(obj["@graph"], found_list)
+
+    typ = obj.get("@type")
+    types = [t.lower() for t in typ] if isinstance(typ, list) else ([str(typ).lower()] if typ else [])
+    if any(t in ("product", "productgroup", "individualproduct") for t in types):
+        name = str(obj.get("name") or "").strip()
+        price, mrp = None, None
+
+        def _read_offer(off):
+            nonlocal price, mrp
+            if isinstance(off, list):
+                for x in off:
+                    _read_offer(x)
+                return
+            if not isinstance(off, dict):
+                return
+            p = _to_float(off.get("price") or off.get("lowPrice"))
+            h = _to_float(off.get("highPrice"))
+            if p and (price is None or p < price):
+                price = p
+            if h and (mrp is None or h > mrp):
+                mrp = h
+            specs = off.get("priceSpecification")
+            if isinstance(specs, dict):
+                specs = [specs]
+            if isinstance(specs, list):
+                for sp in specs:
+                    if isinstance(sp, dict):
+                        sp_p = _to_float(sp.get("price"))
+                        sp_t = str(sp.get("priceType") or "").lower()
+                        if sp_p:
+                            if "listprice" in sp_t or "strikethrough" in sp_t:
+                                mrp = max(mrp or 0.0, sp_p)
+                            elif price is None or sp_p < price:
+                                price = sp_p
+
+        _read_offer(obj.get("offers"))
+        if not price and obj.get("hasVariant"):
+            _walk_jsonld(obj.get("hasVariant"), found_list)
+        if price and 10 <= price <= 500000:
+            found_list.append((name, price, mrp))
+
+
+def _extract_prices_from_html(body: str, fallback_title: str = ""):
+    """5-Layer live price extraction from any open HTML page."""
+    if not body:
+        return []
+
+    # Page Title
+    title = ""
+    for pat in [
+        r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)["\']',
+        r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:title["\']',
+        r"<title[^>]*>([^<]+)</title>",
+    ]:
+        m = re.search(pat, body, re.I)
+        if m:
+            title = html.unescape(m.group(1)).strip()
+            break
+    if title:
+        title = re.split(r"\s*[\|\-–—:]\s*(?:Buy|Online|Amazon|Flipkart|Purplle|Nykaa|boAt|Pilgrim|Lenskart|Shop)", title, flags=re.I)[0].strip()
+    title = title or fallback_title or "Product on Linked Page"
+
+    # Layer 1: Deep JSON-LD (@graph, Product, ProductGroup, priceSpecification)
+    ld_found = []
+    for ld in re.findall(r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', body, re.I | re.S):
         try:
-            req = urllib.request.Request(f"{origin}/products/{m_prod.group(1)}.json", headers=headers)
-            with urllib.request.urlopen(req, timeout=4) as resp:
-                prod = (json.loads(resp.read().decode("utf-8", errors="ignore")).get("product")) or {}
+            _walk_jsonld(json.loads(ld.strip()), ld_found)
+        except Exception:
+            continue
+    if ld_found:
+        nm, pr, mrp = ld_found[0]
+        use_mrp = mrp if (mrp and mrp > pr) else round(pr * 1.25, 0)
+        return [{"name": (nm or title)[:110], "mrp": use_mrp, "market": pr, "source": "🟢 Live Read from Website (JSON-LD)"}]
+
+    # Layer 2: Meta / Microdata price tags
+    meta_price = None
+    for pat in [
+        r'<meta[^>]+(?:property|name)=["\'](?:og:price:amount|product:price:amount|twitter:data1)["\'][^>]+content=["\']([^"\']+)["\']',
+        r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+(?:property|name)=["\'](?:og:price:amount|product:price:amount)["\']',
+        r'itemprop=["\']price["\'][^>]+content=["\']([\d,.]+)["\']',
+        r'content=["\']([\d,.]+)["\'][^>]+itemprop=["\']price["\']',
+        r'itemprop=["\']price["\'][^>]*>\s*(?:₹|Rs\.?|INR)?\s*([\d,.]+)',
+    ]:
+        m = re.search(pat, body, re.I)
+        if m:
+            val = _to_float(m.group(1))
+            if val and 10 <= val <= 500000:
+                meta_price = val
+                break
+    if meta_price:
+        return [{"name": title[:110], "mrp": round(meta_price * 1.25, 0), "market": meta_price, "source": "🟢 Live Read from Website (Meta Tag)"}]
+
+    # Layer 3: Embedded Store / Next.js / Shopify / WooCommerce JSON price keys
+    sell_vals, mrp_vals = [], []
+    for m in re.finditer(
+        r'"(?:selling_?price|final_?price|offer_?price|sale_?price|discounted_?price|special_?price|price)"\s*:\s*"?(\d{2,6}(?:\.\d{1,2})?)"?',
+        body, re.I,
+    ):
+        v = _to_float(m.group(1))
+        if v and 25 <= v <= 300000:
+            sell_vals.append(v)
+    for m in re.finditer(
+        r'"(?:mrp|compare_at_price|list_?price|original_?price|regular_?price|max_?retail_?price)"\s*:\s*"?(\d{2,6}(?:\.\d{1,2})?)"?',
+        body, re.I,
+    ):
+        v = _to_float(m.group(1))
+        if v and 25 <= v <= 300000:
+            mrp_vals.append(v)
+
+    # Shopify often stores prices in paise (x100) inside JS objects like "price":59900
+    if sell_vals and not mrp_vals and sell_vals[0] >= 10000 and int(sell_vals[0]) % 100 == 0 and "shopify" in body.lower():
+        sell_vals = [v / 100.0 for v in sell_vals]
+    if mrp_vals and mrp_vals[0] >= 10000 and int(mrp_vals[0]) % 100 == 0 and "shopify" in body.lower():
+        mrp_vals = [v / 100.0 for v in mrp_vals]
+
+    if sell_vals:
+        price = sell_vals[0]
+        mrp = next((x for x in mrp_vals if x > price and x <= price * 5), None)
+        return [{
+            "name": title[:110],
+            "mrp": mrp if mrp else round(price * 1.25, 0),
+            "market": price,
+            "source": "🟢 Live Read from Website (Page Data)",
+        }]
+
+    # Layer 4: Visible ₹ / Rs. / INR price in stripped webpage text
+    visible = re.sub(r"<(script|style|noscript)[^>]*>.*?</\1>", " ", body, flags=re.I | re.S)
+    visible = html.unescape(re.sub(r"<[^>]+>", " ", visible))
+    visible = re.sub(r"\s+", " ", visible)
+
+    inr_prices = []
+    for m in re.finditer(r"(?:₹|Rs\.?|INR)\s*([1-9]\d{1,2}(?:,\d{2,3})*(?:\.\d{1,2})?|[1-9]\d{1,5}(?:\.\d{1,2})?)", visible):
+        ctx = visible[max(0, m.start() - 35):min(len(visible), m.end() + 25)].lower()
+        # Skip shipping / delivery / free above / off / cashback / coupon / save numbers
+        if any(w in ctx for w in ("free shipping", "shipping above", "orders above", "delivery", "save ", " off", "cashback", "min order", "minimum", "emi")):
+            continue
+        v = _to_float(m.group(1))
+        if v and 49 <= v <= 300000:
+            inr_prices.append(v)
+
+    if inr_prices:
+        price = inr_prices[0]
+        mrp = next((x for x in inr_prices[1:6] if x > price and x <= price * 4), None)
+        return [{
+            "name": title[:110],
+            "mrp": mrp if mrp else round(price * 1.25, 0),
+            "market": price,
+            "source": "🟢 Live Read from Website (Visible ₹ Price)",
+        }]
+
+    return []
+
+
+def read_open_website_live(url: str):
+    """
+    Follow redirects & read live products/prices from any open webpage.
+    Returns (final_url, products_list, http_status).
+    """
+    final_url, body, status = _http_get(url, timeout=6.5)
+    parsed = urlparse(final_url)
+    origin = f"{parsed.scheme}://{parsed.netloc}" if parsed.netloc else ""
+    found = []
+
+    # 1. Shopify Single Product JSON (/products/<slug>.json)
+    m_prod = re.search(r"/products/([^/?#]+)", parsed.path)
+    if m_prod and origin:
+        _, jbody, jst = _http_get(f"{origin}/products/{m_prod.group(1)}.json", timeout=4.5)
+        if jst == 200 and jbody:
+            try:
+                prod = (json.loads(jbody).get("product")) or {}
                 title = (prod.get("title") or "").strip()
                 variants = prod.get("variants") or []
                 if title and variants:
-                    price = float(variants[0].get("price") or 0)
-                    comp = float(variants[0].get("compare_at_price") or 0)
-                    if price > 0:
-                        mrp = comp if comp > price else round(price * 1.25, 0)
-                        return [{
+                    price = _to_float(variants[0].get("price"))
+                    comp = _to_float(variants[0].get("compare_at_price"))
+                    if price:
+                        found.append({
                             "name": title,
-                            "mrp": mrp,
+                            "mrp": comp if (comp and comp > price) else round(price * 1.25, 0),
                             "market": price,
-                            "source": "🟢 Live Read from Open Website",
-                        }]
-        except Exception:
-            pass
-
-    # 2. Shopify collection JSON (/collections/<slug>/products.json?limit=5)
-    m_col = re.search(r"/collections/([^/?#]+)", parsed.path)
-    if m_col:
-        try:
-            req = urllib.request.Request(f"{origin}/collections/{m_col.group(1)}/products.json?limit=5", headers=headers)
-            with urllib.request.urlopen(req, timeout=4) as resp:
-                prods = (json.loads(resp.read().decode("utf-8", errors="ignore")).get("products")) or []
-                found = []
-                for prod in prods[:5]:
-                    title = (prod.get("title") or "").strip()
-                    variants = prod.get("variants") or []
-                    if title and variants:
-                        price = float(variants[0].get("price") or 0)
-                        comp = float(variants[0].get("compare_at_price") or 0)
-                        if price > 0:
-                            found.append({
-                                "name": title,
-                                "mrp": comp if comp > price else round(price * 1.25, 0),
-                                "market": price,
-                                "source": "🟢 Live Read from Open Website",
-                            })
-                if found:
-                    return found
-        except Exception:
-            pass
-
-    # 3. General open HTML page (JSON-LD Product schema + OpenGraph price tags)
-    try:
-        req = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(req, timeout=4) as resp:
-            body = resp.read(160000).decode("utf-8", errors="ignore")
-    except Exception:
-        return []
-
-    title = ""
-    m_og = re.search(r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)["\']', body, re.I)
-    if m_og:
-        title = html.unescape(m_og.group(1)).strip()
-    else:
-        m_t = re.search(r"<title[^>]*>([^<]+)</title>", body, re.I)
-        if m_t:
-            title = html.unescape(m_t.group(1)).strip()
-    if title:
-        title = re.split(r"\s*[\|\-–—:]\s*(?:Buy|Amazon|Flipkart|Purplle|Nykaa|boAt|Pilgrim|Lenskart)", title, flags=re.I)[0].strip()
-
-    price, mrp = None, None
-    for ld in re.findall(r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', body, re.I | re.S):
-        try:
-            obj = json.loads(ld)
-            objs = obj if isinstance(obj, list) else [obj]
-            for o in objs:
-                if isinstance(o, dict) and str(o.get("@type", "")).lower() == "product":
-                    offers = o.get("offers")
-                    offers = offers[0] if isinstance(offers, list) and offers else offers
-                    if isinstance(offers, dict):
-                        p_raw = offers.get("price") or offers.get("lowPrice")
-                        h_raw = offers.get("highPrice")
-                        if p_raw:
-                            price = float(str(p_raw).replace(",", ""))
-                            if h_raw:
-                                mrp = float(str(h_raw).replace(",", ""))
-                            title = title or str(o.get("name") or "").strip()
-                            break
-            if price:
-                break
-        except Exception:
-            continue
-
-    if not price:
-        m_p = re.search(
-            r'<meta[^>]+(?:property|name)=["\'](?:og:price:amount|product:price:amount)["\'][^>]+content=["\']([\d,.]+)["\']',
-            body, re.I,
-        )
-        if m_p:
-            try:
-                price = float(m_p.group(1).replace(",", ""))
+                            "source": "🟢 Live Read from Store Product API",
+                        })
             except Exception:
                 pass
 
-    if title and price and price > 10:
-        mrp_val = mrp if (mrp and mrp > price) else round(price * 1.25, 0)
-        return [{
-            "name": title[:110],
-            "mrp": mrp_val,
-            "market": price,
-            "source": "🟢 Live Read from Open Website",
-        }]
-    return []
+    # 2. Shopify Collection JSON (/collections/<slug>/products.json)
+    if not found and origin:
+        m_col = re.search(r"/collections/([^/?#]+)", parsed.path)
+        if m_col:
+            _, jbody, jst = _http_get(f"{origin}/collections/{m_col.group(1)}/products.json?limit=6", timeout=4.5)
+            if jst == 200 and jbody:
+                try:
+                    for prod in (json.loads(jbody).get("products") or [])[:6]:
+                        title = (prod.get("title") or "").strip()
+                        variants = prod.get("variants") or []
+                        if title and variants:
+                            price = _to_float(variants[0].get("price"))
+                            comp = _to_float(variants[0].get("compare_at_price"))
+                            if price:
+                                found.append({
+                                    "name": title,
+                                    "mrp": comp if (comp and comp > price) else round(price * 1.25, 0),
+                                    "market": price,
+                                    "source": "🟢 Live Read from Store Collection API",
+                                })
+                except Exception:
+                    pass
+
+    # 3. Full HTML Multi-Layer Price Extraction (JSON-LD / Meta / Store JSON / Visible ₹)
+    if not found and body:
+        found = _extract_prices_from_html(body)
+
+    # 4. Shopify Root Store Catalog fallback (for promo/offer landing pages on Shopify brands)
+    if not found and origin and status < 400:
+        _, jbody, jst = _http_get(f"{origin}/products.json?limit=6", timeout=4.0)
+        if jst == 200 and jbody and '"products"' in jbody:
+            try:
+                for prod in (json.loads(jbody).get("products") or [])[:6]:
+                    title = (prod.get("title") or "").strip()
+                    variants = prod.get("variants") or []
+                    if title and variants:
+                        price = _to_float(variants[0].get("price"))
+                        comp = _to_float(variants[0].get("compare_at_price"))
+                        if price:
+                            found.append({
+                                "name": title,
+                                "mrp": comp if (comp and comp > price) else round(price * 1.25, 0),
+                                "market": price,
+                                "source": "🟢 Live Read from Brand Store Catalog",
+                            })
+            except Exception:
+                pass
+
+    return final_url, found, status
 
 
 def analyze_link_step1(raw_link: str, offer_note: str):
@@ -407,6 +570,30 @@ def analyze_link_step1(raw_link: str, offer_note: str):
     root_domain = _extract_root_domain(host) if host else ""
     full_lower = parsed_url.lower()
     note_lower = combined_note.lower()
+
+    # Quick pre-check for phishing BEFORE making any outbound HTTP request
+    pre_risk = 0.08
+    if proto == "http":
+        pre_risk += 0.22
+    if any(host.endswith(tld) for tld in HIGH_RISK_TLDS):
+        pre_risk += 0.34
+    if re.match(r"^\d{1,3}(\.\d{1,3}){3}$", host):
+        pre_risk += 0.42
+    spoof_pre, _ = _detect_brand_impersonation(root_domain) if host else (None, 0.0)
+    if spoof_pre:
+        pre_risk += 0.38
+    if any(re.search(pat, note_lower) for pat, _, _, _ in SCAM_TEXT_PATTERNS[:2]):
+        pre_risk += 0.35
+
+    # Safely fetch live webpage & resolve redirects ONLY when not already clearly phishing
+    final_url, live_products, http_status = parsed_url, [], 0
+    if host and "." in host and pre_risk < 0.60:
+        final_url, live_products, http_status = read_open_website_live(parsed_url)
+        final_host = (urlparse(final_url).netloc or "").lower().split(":")[0]
+        if final_host:
+            host = final_host
+            root_domain = _extract_root_domain(host)
+            full_lower = final_url.lower()
 
     risk, signals = 0.08, []
     is_official = False
@@ -428,6 +615,9 @@ def analyze_link_step1(raw_link: str, offer_note: str):
     elif is_official:
         risk -= 0.06
         signals.append(("verified_official_domain", -0.35, f"Official verified domain (`{root_domain}` — {company_name})."))
+    elif live_products and proto == "https":
+        risk += 0.14
+        signals.append(("active_https_storefront", 0.14, f"Active HTTPS store (`{root_domain}`) — not in pre-listed registry (Others), verify seller before paying."))
     else:
         risk += 0.24
         signals.append(("unverified_domain", 0.24, f"Domain `{root_domain}` is not in the verified Indian brand registry (Others)."))
@@ -442,9 +632,10 @@ def analyze_link_step1(raw_link: str, offer_note: str):
             signals.append(("high_risk_tld", 0.34, f"Uses disposable/high-risk TLD `{tld}` commonly used in phishing scams."))
             break
 
-    if root_domain in SHORTENER_DOMAINS:
-        risk += 0.26
-        signals.append(("shortened_url", 0.26, f"Shortened URL (`{root_domain}`) hides the real destination website."))
+    orig_root = _extract_root_domain((urlparse(parsed_url).netloc or "").lower().split(":")[0])
+    if orig_root in SHORTENER_DOMAINS and not is_official:
+        risk += 0.24
+        signals.append(("shortened_url", 0.24, f"Shortened URL (`{orig_root}`) redirected to `{root_domain}`."))
 
     if re.match(r"^\d{1,3}(\.\d{1,3}){3}$", host):
         risk += 0.42
@@ -476,25 +667,26 @@ def analyze_link_step1(raw_link: str, offer_note: str):
         true_or_fake = "UNVERIFIED / CAUTION (Check carefully before paying)"
     else:
         verdict = "GENUINE"
-        true_or_fake = "TRUE — SAFE OFFICIAL LINK"
+        true_or_fake = "TRUE — SAFE OFFICIAL LINK" if is_official else "LOW RISK — ACTIVE WEBSITE (Verify Seller)"
 
     signals.sort(key=lambda x: abs(x[1]), reverse=True)
 
-    # Detect if non-priced service / free perk
+    # Detect non-priced service link ONLY if it's a service domain or strict service phrase AND no live product price was read
     combined_all = f"{full_lower} {note_lower}"
-    has_service_kw = any(re.search(rf"\b{re.escape(kw)}\b", combined_all) for kw in SERVICE_KEYWORDS)
-    is_service_link = (is_official and not is_physical_retail_domain) or has_service_kw
+    has_strict_svc = any(kw in combined_all for kw in STRICT_SERVICE_KEYWORDS)
+    is_service_link = (is_official and not is_physical_retail_domain) or (has_strict_svc and not live_products)
 
     if is_service_link and link_category == "Others":
-        if any(k in combined_all for k in ("wifi", "wi-fi", "broadband", "fiber", "xstream", "recharge")):
+        if any(k in combined_all for k in ("wifi", "wi-fi", "broadband", "fibernet", "xstream", "recharge")):
             link_category = "Telecom / WiFi Service"
-        elif any(k in combined_all for k in ("trial", "subscription", "membership", "hotstar", "spotify", "netflix")):
+        elif any(k in combined_all for k in ("subscription", "hotstar", "spotify", "netflix")):
             link_category = "OTT / Subscription Service"
         else:
             link_category = "Service / Free Perk (Others)"
+    elif live_products and link_category == "Others":
+        link_category = _infer_category(f"{company_name} {live_products[0]['name']} {final_url}", "Others")
 
-    # Plain explanation: "Idha pathi"
-    qs = parse_qs(urlparse(parsed_url).query)
+    qs = parse_qs(urlparse(final_url).query)
     is_gpay_tagged = "gpay" in combined_all or any("gpay" in v.lower() for vals in qs.values() for v in vals)
     if verdict == "FAKE_BOT_ATTACK":
         target_lbl = spoofed_brand or company_name
@@ -508,36 +700,39 @@ def analyze_link_step1(raw_link: str, offer_note: str):
             f"This is a **non-priced service / free benefit link** from **{company_name}** (`{link_category}`). "
             "There is no physical product MRP here — check plan lock-in, eligibility, or UPI AutoPay renewal rules on the official page."
         )
-    elif is_official and is_physical_retail_domain:
-        src_lbl = "Google Pay reward offer" if is_gpay_tagged else "official product/store offer"
+    elif live_products or (is_official and is_physical_retail_domain):
+        src_lbl = "Google Pay reward offer" if is_gpay_tagged else "product / store offer"
+        read_note = "Live product price was read directly from the website." if live_products else "Using retail market benchmark because this website restricted automated reading."
         about_text = (
-            f"This is a **genuine {src_lbl} link** from **{company_name}** (`{root_domain}`, Category: `{link_category}`). "
-            "You can safely view the product rate, offer pay amount, and normal market price below."
+            f"This is a **{src_lbl} link** from **{company_name}** (`{root_domain}`, Category: `{link_category}`). "
+            f"{read_note}"
         )
     else:
+        block_hint = " (Note: This site blocked direct automated reading, or has no public product price on the page.)" if http_status in (401, 403, 429, 0) else ""
         about_text = (
-            f"This is an **external link** pointing to `{root_domain}` (Category: `{link_category}`). "
-            "Because it is not in the verified Indian brand list, verify the merchant before making any UPI or card payment."
+            f"This is a **general / external link** pointing to `{root_domain}` (Category: `{link_category}`).{block_hint}"
         )
 
     return {
         "verdict": verdict,
         "true_or_fake": true_or_fake,
         "risk_pct": round(risk_score * 100.0, 1),
-        "parsed_url": parsed_url,
+        "parsed_url": final_url,
         "domain": root_domain or "N/A",
         "is_official": is_official,
         "company_name": spoofed_brand if (verdict == "FAKE_BOT_ATTACK" and spoofed_brand) else company_name,
         "link_category": link_category,
         "is_physical_retail_domain": is_physical_retail_domain,
         "is_service_link": is_service_link,
+        "live_products": live_products,
+        "http_status": http_status,
         "about_text": about_text,
         "combined_note": combined_note,
         "signals": signals[:5],
     }
 
 
-def compute_offer_payment(url: str, note: str, mrp: float, market: float, default_offer: str = "Flat 15% Off"):
+def compute_offer_payment(url: str, note: str, mrp: float, market: float, default_offer: str = "Listed Price (No Extra Coupon)"):
     s = f"{note or ''} {url or ''}".strip().lower()
     has_rule = bool(re.search(r"(buy\s*\d|b\d+g\d+|bogo|%\s*off|flat\s*[₹rs.\s]*\d+|cashback|off\b|\d+off)", s))
     target = s if has_rule else default_offer.lower()
@@ -563,7 +758,10 @@ def compute_offer_payment(url: str, note: str, mrp: float, market: float, defaul
         pct = min(85.0, float(m_pct.group(1)))
         return max(49.0, round(mrp * (1.0 - pct / 100.0), 0)), 1, f"{int(pct)}% Off MRP"
 
-    return max(49.0, round(market * 0.85, 0)), 1, f"{default_offer}"
+    # If live website price was read and user didn't paste an extra coupon, show actual live selling price!
+    if default_offer.startswith("Listed Price"):
+        return round(market, 0), 1, "Live Website Selling Price"
+    return max(49.0, round(market * 0.85, 0)), 1, default_offer
 
 
 def _extract_slug_name(url: str) -> str:
@@ -582,58 +780,46 @@ def _extract_slug_name(url: str) -> str:
 
 
 def resolve_priced_products_step2(step1: dict):
-    """
-    Returns (has_price_data: bool, products: list).
-    - Reads live open-website prices first.
-    - Falls back to official retail brand catalog only for verified physical retail domains.
-    - Returns (False, []) for service perks or unknown non-priced links so price UI disappears completely.
-    """
     if step1["verdict"] == "FAKE_BOT_ATTACK" or step1["is_service_link"]:
         return False, []
 
     url = step1["parsed_url"]
     company = step1["company_name"]
     note = step1["combined_note"]
-
-    # 1. Try reading directly from open public website
-    live_items = read_open_website_prices(url) if step1["domain"] != "N/A" else []
     raw_items = []
-    for li in live_items:
+
+    # 1. Live products read directly from the pasted website
+    for li in step1.get("live_products", []):
         raw_items.append({
             "name": li["name"],
             "category": _infer_category(f"{company} {li['name']} {url}", step1["link_category"]),
             "mrp": float(li["mrp"]),
             "market": float(li["market"]),
-            "default_offer": "Flat 15% Off",
+            "default_offer": "Listed Price (No Extra Coupon)",
             "global": None,
             "source": li["source"],
         })
 
-    # 2. Add/use known brand catalog if it's a verified physical retail brand
+    # 2. Known brand catalog backup if verified physical retail site blocked scraping or is a brand link
     if step1["is_physical_retail_domain"]:
-        cat_items = BRAND_CATALOG.get(company, [])
-        for ci in cat_items:
+        for ci in BRAND_CATALOG.get(company, []):
             if not any(difflib.SequenceMatcher(None, ci["name"].lower(), r["name"].lower()).ratio() >= 0.72 for r in raw_items):
                 raw_items.append({**ci, "source": "🔵 Retail Market Benchmark"})
-
-        # If brand is verified physical retail (e.g. Re'equil / The Derma Co) and live fetch blocked + no catalog entry:
         if not raw_items:
             slug = _extract_slug_name(url) or f"{company} Product"
             cat, p_mrp, p_mkt = _infer_fallback_price(slug, company, url)
             raw_items.append({
                 "name": slug, "category": cat, "mrp": p_mrp, "market": p_mkt,
                 "default_offer": "Flat 15% Off", "global": None,
-                "source": "🟣 Category Market Estimate (Site Blocked Live Read)",
+                "source": "🟣 Category Market Estimate (Site Blocked Direct Read)",
             })
 
-    # 3. If NOT live-readable AND NOT a verified physical retail domain -> NO PRICE (disappear)
     if not raw_items:
         return False, []
 
-    # 4. Calculate Offer Price, Original MRP, Market Rate, and Real Savings
     enriched = []
     for it in raw_items:
-        pay_total, units, rule = compute_offer_payment(url, note, it["mrp"], it["market"], it.get("default_offer", "Flat 15% Off"))
+        pay_total, units, rule = compute_offer_payment(url, note, it["mrp"], it["market"], it.get("default_offer", "Listed Price (No Extra Coupon)"))
         eff_unit = round(pay_total / units, 2)
         mrp_total = it["mrp"] * units
         market_total = it["market"] * units
@@ -643,20 +829,12 @@ def resolve_priced_products_step2(step1: dict):
         real_save_pct = (real_save_inr / max(1.0, market_total)) * 100.0
         mrp_infl_pct = max(0.0, ((it["mrp"] - it["market"]) / max(1.0, it["market"])) * 100.0)
         enriched.append({
-            **it,
-            "offer_rule": rule,
-            "units": units,
-            "pay_total": pay_total,
-            "eff_unit": eff_unit,
-            "mrp_total": mrp_total,
-            "market_total": market_total,
-            "deducted_mrp": deducted_mrp,
-            "disc_mrp_pct": round(disc_mrp_pct, 1),
-            "real_save_inr": round(real_save_inr, 2),
-            "real_save_pct": round(real_save_pct, 1),
+            **it, "offer_rule": rule, "units": units, "pay_total": pay_total,
+            "eff_unit": eff_unit, "mrp_total": mrp_total, "market_total": market_total,
+            "deducted_mrp": deducted_mrp, "disc_mrp_pct": round(disc_mrp_pct, 1),
+            "real_save_inr": round(real_save_inr, 2), "real_save_pct": round(real_save_pct, 1),
             "mrp_infl_pct": round(mrp_infl_pct, 1),
         })
-
     return True, enriched
 
 
@@ -729,7 +907,7 @@ def render_gpay_verifier_tab():
     st.subheader("🎁 GPay Reward & Offer Link Verifier")
     st.caption(
         "Paste any GPay reward or website link — first see what kind of link it is, whether it is True or Fake, "
-        "and what it means. Prices & original market rates appear only for priced product links."
+        "and what it means. Live prices & original market rates are read directly from open product websites."
     )
 
     link_input = st.text_input(
@@ -758,7 +936,7 @@ def render_gpay_verifier_tab():
     if not scan:
         return
 
-    with st.spinner("Analyzing link security & reading open webpage details..."):
+    with st.spinner("Analyzing link & reading live product price from webpage..."):
         step1 = analyze_link_step1(scan["link"], scan["offer"])
         has_price, products = resolve_priced_products_step2(step1)
 
@@ -787,12 +965,10 @@ def render_gpay_verifier_tab():
             else:
                 st.success(f"**`{feat}`** (`{sign}{impact:.2f}`): {desc}")
 
-    # Fake link -> show bot ring & stop (no price UI)
     if step1["verdict"] == "FAKE_BOT_ATTACK":
         _render_bot_attack_graph(step1["domain"], step1["risk_pct"])
         return
 
-    # Non-priced link (Free WiFi / Telecom / OTT / Unknown non-product link) -> price UI disappears completely
     if not has_price:
         return
 
@@ -801,11 +977,7 @@ def render_gpay_verifier_tab():
     st.markdown(f"### 2️⃣ Product Price & Real Market Rate — *{step1['company_name']}*")
 
     choices = [p["name"] for p in products] + ["Others"]
-    picked = st.selectbox(
-        "Select product (or choose Others):",
-        choices,
-        key="gpay_final_prod_sel",
-    )
+    picked = st.selectbox("Select product (or choose Others):", choices, key="gpay_final_prod_sel")
 
     if picked == "Others":
         c_name = st.text_input("Enter product name (Others)", value="", placeholder="e.g., Custom Beauty Product", key="gpay_final_other_name").strip() or "Others Product"
@@ -841,12 +1013,17 @@ def render_gpay_verifier_tab():
     if sel["mrp_infl_pct"] >= 35.0 and sel["real_save_pct"] < 20.0:
         st.warning(
             f"⚠️ **Inflated MRP Alert:** Original MRP (₹{sel['mrp']:,.0f}) is **{sel['mrp_infl_pct']:.0f}% higher** than "
-            f"what this sells for normally in the Indian market (₹{sel['market']:,.0f}). Your real savings is **{sel['real_save_pct']:.1f}%**."
+            f"the normal market rate (₹{sel['market']:,.0f}). Your real savings is **{sel['real_save_pct']:.1f}%**."
         )
     elif sel["real_save_inr"] > 0:
         st.info(
             f"💡 **Good Deal:** Compared to the normal Indian market rate (₹{sel['market']:,.0f}/item), "
             f"this offer genuinely saves you **₹{sel['real_save_inr']:,.0f} ({sel['real_save_pct']:.1f}%)**."
+        )
+    elif sel["real_save_inr"] == 0:
+        st.info(
+            f"ℹ️ Showing live website selling price (**₹{sel['market']:,.0f}** vs. Original MRP **₹{sel['mrp']:,.0f}**). "
+            "If you have an extra GPay coupon (e.g., Buy 1 Get 1 / Flat ₹200 Off), type it in the Offer box above to calculate extra savings."
         )
     else:
         st.warning(
