@@ -4,6 +4,7 @@ import json
 import math
 import re
 import socket
+import ssl
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
@@ -31,7 +32,7 @@ FX_TO_INR = {
     "Germany / EU (EUR)": ("€", 92.0),
 }
 
-# domain -> (Company Name, Category, Is_Physical_Retail, Brand Description)
+# Fast-track registry for well-known Indian/Global domains; unlisted domains are predicted dynamically via SSL + HTML + Lexical signals
 OFFICIAL_DOMAINS = {
     "bellavitaorganic.com": ("Bella Vita Organic", "Beauty & Skincare", True, "Indian perfume, bath & body, gift sets, and skincare brand (IDAM Natural Wellness Pvt. Ltd.)"),
     "discoverpilgrim.com": ("Pilgrim", "Beauty & Skincare", True, "Indian D2C skincare and haircare brand"),
@@ -103,7 +104,7 @@ STRICT_SERVICE_KEYWORDS = [
     "wifi", "wi-fi", "broadband", "fibernet", "xstream", "recharge",
     "prepaid", "postpaid", "dth", "free wifi", "free installation",
     "ott subscription", "free subscription", "flight booking", "bus ticket",
-    "movie ticket", "electricity bill", "fastag",
+    "movie ticket", "electricity bill", "fastag", "hotel booking", "train ticket",
 ]
 
 BEAUTY_KEYWORDS = [
@@ -118,6 +119,10 @@ HIGH_RISK_TLDS = {
     ".buzz", ".site", ".work", ".loan", ".win", ".icu", ".vip", ".online",
 }
 
+TRUSTED_COMMON_TLDS = {
+    ".in", ".co.in", ".com", ".org", ".gov.in", ".edu.in", ".net", ".co", ".io", ".ai", ".store", ".shop",
+}
+
 SHORTENER_DOMAINS = {
     "bit.ly", "tinyurl.com", "rb.gy", "t.co", "cutt.ly", "is.gd", "shorturl.at",
     "ow.ly", "amzn.to", "fkrt.it", "gpay.app.goo.gl", "goo.gl",
@@ -130,7 +135,7 @@ PHISHING_URL_KEYWORDS = [
 ]
 
 SCAM_TEXT_PATTERNS = [
-    (r"upi\s*pin|enter\s*pin|bank\s*otp", 0.38, "upi_credential_trap",
+    (r"upi\s*pin|enter\s*pin|bank\s*otp|atm\s*pin", 0.38, "upi_credential_trap",
      "Asks for UPI PIN or OTP — receiving genuine GPay rewards NEVER requires a UPI PIN."),
     (r"(delivery|shipping|processing|handling|activation)\s*(fee|charge)|pay\s*[₹rs.\s]*\d+\s*(only|shipping|delivery)",
      0.30, "advance_fee_trap",
@@ -235,6 +240,98 @@ def _domain_resolves_dns(host: str) -> bool:
         return False
 
 
+def _check_ssl_certificate(host: str):
+    """Live TLS/SSL handshake check for unlisted domains to verify CA-backed HTTPS."""
+    if not host or re.match(r"^\d{1,3}(\.\d{1,3}){3}$", host):
+        return False, ""
+    try:
+        ctx = ssl.create_default_context()
+        with socket.create_connection((host, 443), timeout=3.5) as sock:
+            with ctx.wrap_socket(sock, server_hostname=host) as ssock:
+                cert = ssock.getpeercert() or {}
+                issuer_parts = dict(x[0] for x in cert.get("issuer", ()) if x)
+                issuer_org = issuer_parts.get("organizationName") or issuer_parts.get("commonName") or "Trusted CA"
+                return True, str(issuer_org)
+    except Exception:
+        return False, ""
+
+
+def _analyze_domain_structure(host: str, root_domain: str):
+    """Lexical & entropy features used to evaluate unknown domains dynamically."""
+    base = root_domain.split(".")[0]
+    hyphens = base.count("-")
+    digits = sum(c.isdigit() for c in base)
+    digit_ratio = digits / max(1, len(base))
+    sub_parts = [p for p in host.split(".") if p and p != "www"]
+    subdomain_depth = max(0, len(sub_parts) - (3 if root_domain.endswith((".co.in", ".org.in", ".gov.in")) else 2))
+    has_trusted_tld = any(root_domain.endswith(t) for t in TRUSTED_COMMON_TLDS)
+    return {
+        "base_len": len(base),
+        "hyphens": hyphens,
+        "digit_ratio": digit_ratio,
+        "subdomain_depth": subdomain_depth,
+        "has_trusted_tld": has_trusted_tld,
+    }
+
+
+def _inspect_live_html_trust(body: str, root_domain: str):
+    """Extract real brand identity, legal/business trust signals, and DOM scam traps from any live page."""
+    if not body:
+        return {"site_name": "", "meta_desc": "", "trust_score": 0, "trust_labels": [], "dom_scam_hits": []}
+
+    site_name = ""
+    m_og = re.search(r'<meta[^>]+property=["\']og:site_name["\'][^>]+content=["\']([^"\']+)["\']', body, re.I)
+    if m_og:
+        site_name = html.unescape(m_og.group(1)).strip()
+
+    if not site_name:
+        m_t = re.search(r"<title[^>]*>([^<]+)</title>", body, re.I)
+        if m_t:
+            raw_t = html.unescape(m_t.group(1)).strip()
+            parts = [p.strip() for p in re.split(r"\s*[\|\-–—:]\s*", raw_t) if p.strip()]
+            if parts:
+                # Often brand name is shortest clean segment or matches root domain
+                base_tok = root_domain.split(".")[0].lower()
+                matched_seg = next((p for p in parts if base_tok in re.sub(r"[^a-z0-9]", "", p.lower())), None)
+                site_name = (matched_seg or parts[-1])[:45]
+
+    meta_desc = ""
+    m_d = re.search(r'<meta[^>]+name=["\']description["\'][^>]+content=["\']([^"\']+)["\']', body, re.I)
+    if m_d:
+        meta_desc = html.unescape(m_d.group(1)).strip()[:180]
+
+    visible = re.sub(r"<(script|style|noscript)[^>]*>.*?</\1>", " ", body, flags=re.I | re.S)
+    visible = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", visible)))
+    vl = visible.lower()
+
+    trust_checks = [
+        (r"privacy\s*policy", "Privacy Policy"),
+        (r"terms\s*(?:&|and|of)\s*(?:conditions|service|use)", "Terms & Conditions"),
+        (r"(?:return|refund|cancellation)\s*policy", "Return/Refund Policy"),
+        (r"(?:about\s*us|contact\s*us|customer\s*care)", "Customer Support / About"),
+        (r"(?:©|copyright\s*20\d\d|all\s*rights\s*reserved)", "Copyright Notice"),
+        (r"(?:gstin|cin\s*:|registered\s*office)", "Registered Business / GSTIN"),
+    ]
+    trust_labels = [lbl for pat, lbl in trust_checks if re.search(pat, vl)]
+    if re.search(r"[a-z0-9._%+-]+@" + re.escape(root_domain), vl):
+        trust_labels.append(f"Official @{root_domain} Email")
+
+    dom_scam_checks = [
+        (r"enter\s*(?:your\s*)?upi\s*pin|enter\s*atm\s*pin", "Page asks for UPI/ATM PIN"),
+        (r"(?:pay|send)\s*₹?\s*\d+\s*(?:processing|activation|delivery)\s*fee", "Page demands upfront reward fee"),
+        (r"congratulations\s*!?\s*you\s*(?:have\s*)?won\s*(?:a\s*)?(?:gpay|google\s*pay)", "Fake GPay lottery claim banner"),
+    ]
+    dom_scam_hits = [lbl for pat, lbl in dom_scam_checks if re.search(pat, vl)]
+
+    return {
+        "site_name": site_name,
+        "meta_desc": meta_desc,
+        "trust_score": len(trust_labels),
+        "trust_labels": trust_labels,
+        "dom_scam_hits": dom_scam_hits,
+    }
+
+
 def _http_get(url: str, timeout: float = 6.0, max_bytes: int = 1_500_000):
     if HAS_REQUESTS:
         try:
@@ -303,48 +400,92 @@ def _detect_brand_impersonation(domain: str):
     return (best_match, round(best_score, 2)) if best_score >= 0.72 else (None, 0.0)
 
 
+def _humanize_campaign_tokens(raw_val: str) -> str:
+    tokens = [t for t in re.split(r"[_\-]+", raw_val) if t]
+    meanings = []
+    token_map = {
+        "bb": "Broadband / WiFi offer",
+        "gpay": "Google Pay partner offer",
+        "sc": "Scratch Card reward",
+        "ott": "OTT streaming bundle included",
+        "pfx": "Partner affiliate campaign",
+        "dsp": "Digital ad / partner channel",
+        "recharge": "Mobile / DTH recharge offer",
+        "fibernet": "Fiber broadband offer",
+        "bogo": "Buy 1 Get 1 offer",
+    }
+    for t in tokens:
+        tl = t.lower()
+        if tl in token_map and token_map[tl] not in meanings:
+            meanings.append(token_map[tl])
+    return ", ".join(meanings)
+
+
 def decode_url_campaign_details(url: str):
     parsed = urlparse(url)
     path = parsed.path or ""
+    pl = path.lower()
     qs = parse_qs(parsed.query)
     bullets = []
 
     m_col = re.search(r"/collections?/([^/?#]+)", path, re.I)
     m_prod = re.search(r"/products?/([^/?#]+)", path, re.I)
-    if m_col:
+    if "new-connection" in pl and "broadband" in pl:
+        bullets.append(
+            f"**Page Purpose (`{path}`):** **New WiFi / Broadband connection** booking page "
+            "(valid only for a brand-new connection, not for recharging an existing plan)."
+        )
+    elif "broadband" in pl or "fibernet" in pl or "xstream" in pl:
+        bullets.append(f"**Page Purpose (`{path}`):** Broadband / WiFi service offer page.")
+    elif "recharge" in pl or "prepaid" in pl:
+        bullets.append(f"**Page Purpose (`{path}`):** Mobile / DTH recharge page.")
+    elif m_col:
         slug = m_col.group(1)
         clean_slug = slug.replace("-", " ").replace("_", " ").title()
         if "gpay" in slug.lower() or "affiliate" in slug.lower():
-            bullets.append(f"**Destination Page (`/collections/{slug}`):** Dedicated Google Pay / affiliate reward collection page (**{clean_slug}**).")
+            bullets.append(f"**Destination Page (`/collections/{slug}`):** Dedicated Google Pay / affiliate reward collection (**{clean_slug}**).")
         else:
-            bullets.append(f"**Destination Page (`/collections/{slug}`):** Brand product collection page (**{clean_slug}**).")
+            bullets.append(f"**Destination Page (`/collections/{slug}`):** Brand product collection (**{clean_slug}**).")
     elif m_prod:
         slug = m_prod.group(1)
         clean_slug = slug.replace("-", " ").replace("_", " ").title()
-        bullets.append(f"**Destination Page (`/products/{slug}`):** Direct product listing page for **{clean_slug}**.")
+        bullets.append(f"**Destination Page (`/products/{slug}`):** Direct product listing for **{clean_slug}**.")
     elif path and path != "/":
-        bullets.append(f"**Destination Path (`{path}`):** Specific landing / offer page inside the website.")
+        readable_path = " → ".join(p.replace("-", " ").replace("_", " ").title() for p in path.strip("/").split("/"))
+        bullets.append(f"**Destination Page (`{path}`):** {readable_path}.")
+
+    for p_key in ("price", "amount", "plan", "pack", "mrp"):
+        if p_key in qs and qs[p_key]:
+            val = qs[p_key][0]
+            num_m = re.search(r"(\d+(?:\.\d+)?)", val)
+            if num_m:
+                base_amt = float(num_m.group(1))
+                with_gst = round(base_amt * 1.18)
+                bullets.append(
+                    f"**Advertised Plan / Price (`{p_key}={val}`):** **₹{base_amt:,.0f}** base rate "
+                    f"(if telecom/broadband, adding 18% GST makes it roughly **~₹{with_gst:,.0f}/month**)."
+                )
+            else:
+                bullets.append(f"**Plan Parameter (`{p_key}={val}`):** {val}.")
 
     for key, label in [
         ("utm_source", "Traffic Source"),
         ("utm_medium", "Reward Channel"),
         ("utm_campaign", "Campaign / Offer Code"),
+        ("utm_content", "Promo Placement"),
+        ("cid", "Channel ID"),
         ("ref", "Referral Tag"),
         ("coupon", "Coupon Code"),
         ("code", "Promo Code"),
     ]:
         if key in qs and qs[key]:
             val = qs[key][0]
-            note = ""
-            vl = val.lower()
-            if "gpay" in vl:
-                note = " — confirms this link came from a **Google Pay** reward/scratch card campaign"
-            elif "affiliate" in vl:
-                note = " — normal partner/affiliate tracking tag"
-            m_num = re.search(r"(?:^|[_-])(\d{2,4})(?:$|[_-])", val)
+            extra = _humanize_campaign_tokens(val)
+            note = f" — **{extra}**" if extra else ""
+            m_num = re.search(r"(?:^|[_-])(\d{2,3})(?:$|[_-])", val)
             if key == "utm_campaign" and m_num:
-                note += f" (points to a **₹{m_num.group(1)}** offer/voucher range collection)"
-            bullets.append(f"**{label} (`{key}={val}`):** {val.replace('_', ' ')}{note}.")
+                note += f" (points to a **₹{m_num.group(1)}** voucher/offer tier)"
+            bullets.append(f"**{label} (`{key}={val}`):** `{val}`{note}.")
 
     return bullets
 
@@ -359,6 +500,12 @@ def _infer_category(text: str, default_cat: str = "Others") -> str:
         return "Eyewear & Fashion"
     if any(k in s for k in ("iphone", "phone", "laptop", "tablet", "macbook", "tech")):
         return "Smartphones & Tech"
+    if any(k in s for k in ("flight", "hotel", "train", "irctc", "travel", "bus", "cab")):
+        return "Travel / Utility Perk"
+    if any(k in s for k in ("pharmacy", "medicine", "health", "lab test", "diagnostic")):
+        return "Health & Pharmacy"
+    if any(k in s for k in ("grocery", "vegetables", "milk", "supermarket", "delivery")):
+        return "Grocery & Daily Needs"
     return default_cat if default_cat in CATEGORY_GLOBAL_MULTIPLIERS else "Others"
 
 
@@ -537,7 +684,7 @@ def read_open_website_live(url: str):
             except Exception:
                 pass
 
-    return final_url, found, status
+    return final_url, found, status, body
 
 
 def analyze_link_step1(raw_link: str, offer_note: str):
@@ -564,6 +711,7 @@ def analyze_link_step1(raw_link: str, offer_note: str):
                 f"`{raw_link}` is **not a valid website link** (contains invalid characters, missing domain extension, or random text). "
                 "Please paste a complete link starting with `https://...` (for example, from Google Pay rewards or a shopping site)."
             ),
+            "buyer_advice": "",
             "combined_note": combined_note,
             "signals": [
                 ("invalid_url_syntax", 0.90, f"Malformed hostname `{host or raw_link}` — contains illegal characters or invalid domain format."),
@@ -588,13 +736,16 @@ def analyze_link_step1(raw_link: str, offer_note: str):
 
     is_official_pre = any(host == off or host.endswith("." + off) for off in OFFICIAL_DOMAINS)
 
-    final_url, live_products, http_status = parsed_url, [], 0
+    final_url, live_products, http_status, raw_html = parsed_url, [], 0, ""
     dns_ok = True
+    ssl_ok, ssl_issuer = False, ""
     if pre_risk < 0.60:
         if not is_official_pre:
             dns_ok = _domain_resolves_dns(host)
         if dns_ok:
-            final_url, live_products, http_status = read_open_website_live(parsed_url)
+            if not is_official_pre:
+                ssl_ok, ssl_issuer = _check_ssl_certificate(host)
+            final_url, live_products, http_status, raw_html = read_open_website_live(parsed_url)
             final_host = (urlparse(final_url).netloc or "").lower().split(":")[0]
             if final_host and _is_valid_hostname(final_host):
                 host = final_host
@@ -620,18 +771,20 @@ def analyze_link_step1(raw_link: str, offer_note: str):
                 f"The domain **`{host}`** does **not exist on the internet** (DNS lookup failed). "
                 "This could be a typo, random text, or a dead/fake link — do not treat it as safe."
             ),
+            "buyer_advice": "",
             "combined_note": combined_note,
             "signals": [
                 ("dns_domain_not_found", 0.85, f"Domain `{host}` could not be resolved on public DNS — website does not exist."),
             ],
         }
 
-    risk, signals = 0.08, []
+    # Dynamic multi-signal risk & entity prediction (works for BOTH listed and unlisted domains)
+    signals = []
     is_official = False
     company_name = root_domain.split(".")[0].capitalize()
     link_category = "Others"
     is_physical_retail_domain = False
-    brand_desc = f"External website (`{root_domain}`)"
+    brand_desc = f"Website (`{root_domain}`)"
 
     for off_dom, (b_name, b_cat, is_retail, b_desc) in OFFICIAL_DOMAINS.items():
         if host == off_dom or host.endswith("." + off_dom):
@@ -642,12 +795,53 @@ def analyze_link_step1(raw_link: str, offer_note: str):
             brand_desc = b_desc
             break
 
+    html_trust = _inspect_live_html_trust(raw_html, root_domain) if not is_official else {"site_name": "", "meta_desc": "", "trust_score": 0, "trust_labels": [], "dom_scam_hits": []}
+    lex = _analyze_domain_structure(host, root_domain)
+
     if is_official:
-        risk -= 0.06
-        signals.append(("verified_official_domain", -0.35, f"Official verified domain (`{root_domain}` — {company_name})."))
+        risk = 0.02
+        signals.append(("verified_official_domain", -0.35, f"Official verified brand domain (`{root_domain}` — {company_name})."))
     else:
-        risk += 0.34
-        signals.append(("unverified_external_domain", 0.34, f"Domain `{root_domain}` is not in the verified Indian brand registry (Others) — verify seller before paying."))
+        # Neutral prior for unlisted domains — judged by live SSL, HTML business signals, lexical structure & scam traps
+        risk = 0.28
+        if html_trust["site_name"]:
+            company_name = html_trust["site_name"]
+        if html_trust["meta_desc"]:
+            brand_desc = html_trust["meta_desc"]
+
+        if ssl_ok:
+            risk -= 0.11
+            signals.append(("valid_tls_ssl_cert", -0.11, f"Valid CA-signed HTTPS/SSL certificate verified (Issuer: {ssl_issuer})."))
+        else:
+            risk += 0.24
+            signals.append(("unverified_ssl_cert", 0.24, "Could not verify a valid TLS/SSL certificate on port 443."))
+
+        if lex["has_trusted_tld"] and lex["hyphens"] == 0 and lex["digit_ratio"] <= 0.15 and lex["subdomain_depth"] <= 1:
+            risk -= 0.05
+            signals.append(("clean_domain_structure", -0.05, f"Clean brand-style domain structure (`{root_domain}`) with standard TLD."))
+        else:
+            if lex["hyphens"] >= 2:
+                risk += 0.16
+                signals.append(("multi_hyphen_domain", 0.16, f"Domain `{root_domain}` uses multiple hyphens often seen in promotional scam URLs."))
+            if lex["digit_ratio"] > 0.25:
+                risk += 0.16
+                signals.append(("high_digit_entropy", 0.16, f"High numeric character ratio inside domain `{root_domain}`."))
+            if lex["subdomain_depth"] >= 2:
+                risk += 0.15
+                signals.append(("deep_subdomain_nesting", 0.15, f"Nested subdomains in `{host}`."))
+
+        if html_trust["trust_score"] >= 2:
+            trust_bonus = min(0.14, 0.04 * html_trust["trust_score"])
+            risk -= trust_bonus
+            signals.append(("legitimate_business_footprint", -round(trust_bonus, 2), f"Live site contains verified business pages: {', '.join(html_trust['trust_labels'][:4])}."))
+
+        if live_products:
+            risk -= 0.06
+            signals.append(("live_product_catalog_detected", -0.06, f"Detected live product pricing data directly on `{root_domain}`."))
+
+        for dom_scam in html_trust["dom_scam_hits"]:
+            risk += 0.35
+            signals.append(("dom_phishing_trap", 0.35, f"Live page content warning: {dom_scam}."))
 
     if proto == "http":
         risk += 0.22
@@ -689,16 +883,19 @@ def analyze_link_step1(raw_link: str, offer_note: str):
     if risk_score >= 0.60:
         verdict = "FAKE_BOT_ATTACK"
         true_or_fake = "FAKE — NOT SAFE (Phishing / Bot Scam)"
-    elif risk_score >= 0.35 or not is_official:
+    elif risk_score >= 0.35:
         verdict = "SUSPICIOUS"
-        true_or_fake = "UNVERIFIED / CAUTION (External Website — Verify Before Paying)"
+        true_or_fake = "CAUTION / UNVERIFIED (Could Not Fully Verify Live Page — Check Before Paying)"
     else:
         verdict = "GENUINE"
-        true_or_fake = "TRUE — SAFE OFFICIAL LINK"
+        if is_official:
+            true_or_fake = "TRUE — SAFE OFFICIAL LINK"
+        else:
+            true_or_fake = "LIKELY GENUINE — SAFE WEBSITE (Verified via Live SSL & Site Signals)"
 
     signals.sort(key=lambda x: abs(x[1]), reverse=True)
 
-    combined_all = f"{full_lower} {note_lower}"
+    combined_all = f"{full_lower} {note_lower} {html_trust['meta_desc'].lower()}"
     has_strict_svc = any(kw in combined_all for kw in STRICT_SERVICE_KEYWORDS)
     is_service_link = (is_official and not is_physical_retail_domain) or (has_strict_svc and not live_products)
 
@@ -707,13 +904,17 @@ def analyze_link_step1(raw_link: str, offer_note: str):
             link_category = "Telecom / WiFi Service"
         elif any(k in combined_all for k in ("subscription", "hotstar", "spotify", "netflix")):
             link_category = "OTT / Subscription Service"
+        elif any(k in combined_all for k in ("flight", "hotel", "train", "irctc", "travel", "bus")):
+            link_category = "Travel / Utility Perk"
         else:
-            link_category = "Service / Free Perk (Others)"
-    elif live_products and link_category == "Others":
-        link_category = _infer_category(f"{company_name} {live_products[0]['name']} {final_url}", "Others")
+            link_category = "Service / Free Perk"
+    elif link_category == "Others":
+        sample_title = live_products[0]["name"] if live_products else html_trust["site_name"]
+        link_category = _infer_category(f"{company_name} {sample_title} {html_trust['meta_desc']} {final_url}", "General Retail / Store")
 
     url_breakdown = decode_url_campaign_details(final_url)
     is_gpay_tagged = "gpay" in combined_all
+    buyer_advice = ""
 
     if verdict == "FAKE_BOT_ATTACK":
         target_lbl = spoofed_brand or company_name
@@ -723,21 +924,39 @@ def analyze_link_step1(raw_link: str, offer_note: str):
             "**Do not trust or pay through this link.**"
         )
     elif is_service_link:
+        qs_all = parse_qs(urlparse(final_url).query)
+        price_val = next((qs_all[k][0] for k in ("price", "amount", "plan") if k in qs_all and qs_all[k]), None)
+        if "new-connection" in full_lower and ("broadband" in full_lower or "wifi" in full_lower):
+            gst_part = ""
+            if price_val and re.search(r"\d+", price_val):
+                b_num = float(re.search(r"(\d+(?:\.\d+)?)", price_val).group(1))
+                gst_part = f" starting at **₹{b_num:,.0f}/month** (+18% GST extra, ~**₹{round(b_num * 1.18):,.0f}/month**)"
+            about_text = (
+                f"This is an **official {company_name} new WiFi / broadband connection promo link**{gst_part} — "
+                "**not a free cashback voucher**."
+            )
+            buyer_advice = (
+                "**Is this useful for you?** Use this link **only if you want a brand-new home WiFi/broadband connection** "
+                "(otherwise you can safely ignore it). Before booking, check on the page whether **3 or 6 months advance rental lock-in** "
+                "is required to get free router & installation."
+            )
+        else:
+            about_text = (
+                f"This is a **service / booking promo link** from **{company_name}** ({brand_desc}) — not a physical product sale."
+            )
+            buyer_advice = (
+                "**Buyer Check:** Verify plan eligibility, advance lock-in period, and whether **UPI AutoPay** auto-renews after the promo period."
+            )
+    elif verdict == "GENUINE":
+        src_lbl = "Google Pay reward campaign link" if is_gpay_tagged else "website link"
+        verify_note = "official verified brand" if is_official else f"legitimate website verified via live SSL & page signals (`{root_domain}`)"
         about_text = (
-            f"This is a **non-priced service / free benefit link** from **{company_name}** ({brand_desc}). "
-            "No physical product MRP applies here — check plan lock-in, eligibility, or UPI AutoPay renewal terms on the official page."
-        )
-    elif live_products or (is_official and is_physical_retail_domain):
-        src_lbl = "Google Pay reward campaign link" if is_gpay_tagged else "retail store link"
-        prefix = "genuine" if is_official else "external"
-        about_text = (
-            f"This is a **{prefix} {src_lbl}** from **{company_name}** — {brand_desc}. "
-            "Check the live/market product rates and offer savings breakdown below before purchasing."
+            f"This is a **genuine {src_lbl}** from **{company_name}** ({verify_note}) — {brand_desc}."
         )
     else:
         about_text = (
-            f"This is an **unverified external website** (`{root_domain}`, Category: `{link_category}`). "
-            "It resolves on the internet, but no public product price was detected and it is not in the verified Indian brand list."
+            f"This is an **external website** (`{root_domain}`, Category: `{link_category}`). "
+            "No direct phishing trap was found, but full automated page verification was limited — check seller reviews before paying."
         )
 
     return {
@@ -755,8 +974,9 @@ def analyze_link_step1(raw_link: str, offer_note: str):
         "live_products": live_products,
         "url_breakdown": url_breakdown,
         "about_text": about_text,
+        "buyer_advice": buyer_advice,
         "combined_note": combined_note,
-        "signals": signals[:5],
+        "signals": signals[:6],
     }
 
 
@@ -978,7 +1198,7 @@ def render_gpay_verifier_tab():
     if not scan:
         return
 
-    with st.spinner("Validating URL, checking DNS & reading live website details..."):
+    with st.spinner("Validating URL, checking DNS/SSL & analyzing live website signals..."):
         step1 = analyze_link_step1(scan["link"], scan["offer"])
         has_price, products = resolve_priced_products_step2(step1)
 
@@ -998,6 +1218,9 @@ def render_gpay_verifier_tab():
         st.success(f"**True or Fake:** ✅ {step1['true_or_fake']} (Fraud Risk: {step1['risk_pct']}%)")
 
     st.markdown(f"**About This Link:** {step1['about_text']}")
+
+    if step1.get("buyer_advice"):
+        st.info(f"💡 {step1['buyer_advice']}")
 
     if step1["url_breakdown"]:
         st.markdown("#### 🔎 What This Link's Hidden Parameters Mean")
