@@ -1,17 +1,4 @@
---extra-index-url https://download.pytorch.org/whl/cpu
 streamlit
 pandas
-numpy
-scikit-learn
-lightgbm
-shap
-torch
-transformers
-safetensors
-networkx
 plotly
-joblib
-seaborn
-matplotlib
 requests
-huggingface-hub
